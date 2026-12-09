@@ -1,0 +1,84 @@
+//! Orbital 3D CAD camera with smooth view presets (ISO, Top, Front, Right).
+
+use glam::{Mat4, Vec3};
+
+#[derive(Debug, Clone, Copy)]
+pub struct OrbitCamera {
+    pub target: Vec3,
+    pub distance: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub fov_y_radians: f32,
+}
+
+impl Default for OrbitCamera {
+    fn default() -> Self {
+        Self::iso()
+    }
+}
+
+impl OrbitCamera {
+    pub fn iso() -> Self {
+        Self {
+            target: Vec3::ZERO,
+            distance: 45.0,
+            yaw: std::f32::consts::FRAC_PI_4,
+            pitch: 0.55,
+            fov_y_radians: 42.0_f32.to_radians(),
+        }
+    }
+
+    pub fn set_top(&mut self) {
+        self.yaw = 0.0;
+        self.pitch = 1.54;
+    }
+
+    pub fn set_front(&mut self) {
+        self.yaw = 0.0;
+        self.pitch = 0.0;
+    }
+
+    pub fn set_right(&mut self) {
+        self.yaw = std::f32::consts::FRAC_PI_2;
+        self.pitch = 0.0;
+    }
+
+    pub fn set_iso(&mut self) {
+        self.yaw = std::f32::consts::FRAC_PI_4;
+        self.pitch = 0.55;
+    }
+
+    pub fn orbit(&mut self, delta_yaw: f32, delta_pitch: f32) {
+        self.yaw += delta_yaw;
+        self.pitch = (self.pitch + delta_pitch).clamp(-1.54, 1.54);
+    }
+
+    pub fn pan(&mut self, dx: f32, dy: f32) {
+        let eye = self.eye();
+        let forward = (self.target - eye).normalize_or_zero();
+        let right = forward.cross(Vec3::Z).normalize_or_zero();
+        let up = right.cross(forward).normalize_or_zero();
+        let scale = self.distance * 0.0015;
+        self.target += (-right * dx + up * dy) * scale;
+    }
+
+    pub fn zoom(&mut self, factor: f32) {
+        self.distance = (self.distance * factor).clamp(2.0, 2000.0);
+    }
+
+    pub fn eye(&self) -> Vec3 {
+        let cp = self.pitch.cos();
+        let sp = self.pitch.sin();
+        let cy = self.yaw.cos();
+        let sy = self.yaw.sin();
+        // Z-up CAD convention (Inventor / Blender).
+        let offset = Vec3::new(cp * sy, -cp * cy, sp) * self.distance;
+        self.target + offset
+    }
+
+    pub fn view_proj(&self, aspect: f32) -> Mat4 {
+        let view = Mat4::look_at_rh(self.eye(), self.target, Vec3::Z);
+        let proj = Mat4::perspective_rh(self.fov_y_radians, aspect.max(0.01), 0.1, 5000.0);
+        proj * view
+    }
+}
