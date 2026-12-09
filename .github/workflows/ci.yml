@@ -1,0 +1,43 @@
+name: CI (App)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check & Test (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check if Cargo project exists
+        id: check_cargo
+        run: echo "exists=$(test -f Cargo.toml && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        if: steps.check_cargo.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        if: steps.check_cargo.outputs.exists == 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Check compilation
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo check --all-targets
+
+      - name: Run tests
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo test

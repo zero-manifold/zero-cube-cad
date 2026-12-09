@@ -1,0 +1,20 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# Downloaded prebuilt core binaries
+/bin/
+/.core-cache/
+
+# Local Antigravity / Agent rules (kept private/local)
+.agent/
+.agents/
+
+# Editors & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

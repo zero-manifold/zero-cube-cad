@@ -1,0 +1,45 @@
+name: Sync Core Version
+
+on:
+  repository_dispatch:
+    types: [core-released]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión de zero-cube-core (ej. v0.1.0)"
+        required: true
+      sha256:
+        description: "SHA-256 del tar.gz de Linux"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update CORE_LOCK.toml
+        run: |
+          VERSION="${{ github.event.client_payload.version || github.event.inputs.version }}"
+          SHA256="${{ github.event.client_payload.sha256 || github.event.inputs.sha256 }}"
+          sed -i "s/^core_version = .*/core_version = \"$VERSION\"/" CORE_LOCK.toml
+          if [ -n "$SHA256" ]; then
+            sed -i "s/^linux_x86_64_sha256 = .*/linux_x86_64_sha256 = \"$SHA256\"/" CORE_LOCK.toml
+          fi
+          echo "CORE_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(core-sync): actualizar zero-cube-core a ${{ env.CORE_VERSION }}"
+          branch: "sync/core-${{ env.CORE_VERSION }}"
+          title: "chore: sincronizar zero-cube-core ${{ env.CORE_VERSION }}"
+          body: |
+            Actualización automática de `CORE_LOCK.toml` a la versión `${{ env.CORE_VERSION }}` de `zero-cube-core`.
+          labels: |
+            core-sync

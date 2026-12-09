@@ -1,0 +1,36 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+categories:
+  - title: "Interfaz y Experiencia (UI/UX)"
+    labels:
+      - "feat"
+      - "ui"
+      - "ux"
+  - title: "Correcciones"
+    labels:
+      - "fix"
+      - "bug"
+  - title: "Sincronización Core y Mantenimiento"
+    labels:
+      - "core-sync"
+      - "chore"
+      - "dependencies"
+change-template: "- $TITLE @$AUTHOR (#$NUMBER)"
+version-resolver:
+  major:
+    labels:
+      - "breaking"
+  minor:
+    labels:
+      - "feat"
+      - "ui"
+  patch:
+    labels:
+      - "fix"
+      - "bug"
+      - "core-sync"
+  default: patch
+template: |
+  ## Cambios en esta versión de `zero-cube-cad`
+
+  $CHANGES
