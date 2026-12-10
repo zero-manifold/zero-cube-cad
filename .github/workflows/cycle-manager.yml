@@ -1,0 +1,45 @@
+name: Release Branch Manager (Bcon)
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión manual opcional (ej. 0.2.x). Vacío = siguiente 0.(X+1).x"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  open-release-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create next release branch
+        run: |
+          VER="${{ github.event.inputs.version }}"
+          if [ -z "$VER" ]; then
+            LAST_MINOR=$(git branch -r --list 'origin/release/0.*.x' \
+              | sed -E 's|.*origin/release/0\.([0-9]+)\.x$|\1|' \
+              | sort -n | tail -n 1)
+            if [ -z "$LAST_MINOR" ]; then
+              NEXT_MINOR=1
+            else
+              NEXT_MINOR=$((LAST_MINOR + 1))
+            fi
+            VER="0.${NEXT_MINOR}.x"
+          fi
+
+          BRANCH="release/$VER"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "La rama $BRANCH ya existe."
+          else
+            git checkout -b "$BRANCH" origin/main
+            git push origin "$BRANCH"
+            echo "Creada rama de estabilización: $BRANCH"
+          fi
