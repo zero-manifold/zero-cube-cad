@@ -1,8 +1,10 @@
-//! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F04-F05).
+//! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F11-F15).
 
 mod backend;
 mod camera;
 mod protocol;
+mod theme;
+mod ui;
 mod viewport;
 
 use std::sync::Arc;
@@ -13,37 +15,19 @@ use eframe::egui_wgpu;
 use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
+use crate::theme::ThemeTokens;
+use crate::ui::{
+    draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_top_chrome,
+    draw_viewport_overlays, UiActions, UiState,
+};
 use crate::viewport::{ViewportCallback, ViewportResources};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WorkspaceKind {
-    Part,
-    Sketch,
-    Am,
-    Drawing,
-}
-
-impl WorkspaceKind {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Part => "3D Model",
-            Self::Sketch => "Sketch",
-            Self::Am => "AM (3D Print)",
-            Self::Drawing => "Drawing",
-        }
-    }
-}
 
 struct ZeroCubeApp {
     backend: Option<SidecarBackend>,
     core_status: String,
     last_ipc_ms: f64,
     camera: OrbitCamera,
-    workspace: WorkspaceKind,
-    zen_mode: bool,
-    width: f64,
-    height: f64,
-    depth: f64,
+    ui_state: UiState,
     mesh: Option<Arc<MeshData>>,
     mesh_version: u64,
     last_error: Option<String>,
@@ -51,7 +35,8 @@ struct ZeroCubeApp {
 
 impl ZeroCubeApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        configure_inventor_dark_theme(&cc.egui_ctx);
+        let ui_state = UiState::default();
+        ThemeTokens::for_mode(ui_state.theme_mode).apply(&cc.egui_ctx, ui_state.theme_mode);
 
         if let Some(render_state) = &cc.wgpu_render_state {
             let res = ViewportResources::new(&render_state.device, render_state.target_format);
@@ -88,11 +73,7 @@ impl ZeroCubeApp {
             core_status,
             last_ipc_ms,
             camera: OrbitCamera::default(),
-            workspace: WorkspaceKind::Part,
-            zen_mode: false,
-            width: 20.0,
-            height: 15.0,
-            depth: 10.0,
+            ui_state,
             mesh: None,
             mesh_version: 0,
             last_error: None,
@@ -106,9 +87,9 @@ impl ZeroCubeApp {
             return;
         };
         match backend.execute(Command::CreateBox {
-            width: self.width,
-            height: self.height,
-            depth: self.depth,
+            width: self.ui_state.width,
+            height: self.ui_state.height,
+            depth: self.ui_state.depth,
         }) {
             Ok(reply) => {
                 self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
@@ -128,95 +109,43 @@ impl ZeroCubeApp {
 impl eframe::App for ZeroCubeApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if ctx.input(|i| i.key_pressed(egui::Key::F12)) {
-            self.zen_mode = !self.zen_mode;
+            self.ui_state.zen_mode = !self.ui_state.zen_mode;
         }
 
-        if !self.zen_mode {
-            egui::TopBottomPanel::top("top_workspaces").show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.strong("ZeroCubeCAD");
-                    ui.separator();
-                    for ws in [
-                        WorkspaceKind::Part,
-                        WorkspaceKind::Sketch,
-                        WorkspaceKind::Am,
-                        WorkspaceKind::Drawing,
-                    ] {
-                        if ui
-                            .selectable_label(self.workspace == ws, ws.label())
-                            .clicked()
-                        {
-                            self.workspace = ws;
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Zen (F12)").clicked() {
-                            self.zen_mode = true;
-                        }
-                        ui.label(&self.core_status);
-                    });
-                });
-            });
+        let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode);
+        let mut actions = UiActions {
+            rebuild_box: false,
+            theme_changed: false,
+        };
 
-            egui::SidePanel::left("model_browser")
-                .default_width(250.0)
-                .show(ctx, |ui| {
-                    ui.heading("Model");
-                    ui.separator();
-                    ui.collapsing("Part1", |ui| {
-                        ui.label("Origin (XY, XZ, YZ)");
-                        ui.label("Solid1 (Box1)");
-                    });
+        if !self.ui_state.zen_mode {
+            draw_top_chrome(
+                ctx,
+                &mut self.ui_state,
+                tokens,
+                &self.core_status,
+                &mut actions,
+            );
+            draw_bottom_timeline(ctx, &self.ui_state, tokens);
+            draw_model_browser(ctx, &mut self.ui_state, tokens);
+            draw_properties_panel(
+                ctx,
+                &mut self.ui_state,
+                tokens,
+                self.last_error.as_deref(),
+                &mut actions,
+            );
+        }
 
-                    ui.add_space(12.0);
-                    ui.heading("Properties — Box1");
-                    ui.separator();
-
-                    let mut changed = false;
-                    egui::Grid::new("box_props").num_columns(2).show(ui, |ui| {
-                        ui.label("Width (X):");
-                        changed |= ui
-                            .add(
-                                egui::DragValue::new(&mut self.width)
-                                    .range(0.1..=500.0)
-                                    .speed(0.2),
-                            )
-                            .changed();
-                        ui.end_row();
-
-                        ui.label("Height (Y):");
-                        changed |= ui
-                            .add(
-                                egui::DragValue::new(&mut self.height)
-                                    .range(0.1..=500.0)
-                                    .speed(0.2),
-                            )
-                            .changed();
-                        ui.end_row();
-
-                        ui.label("Depth (Z):");
-                        changed |= ui
-                            .add(
-                                egui::DragValue::new(&mut self.depth)
-                                    .range(0.1..=500.0)
-                                    .speed(0.2),
-                            )
-                            .changed();
-                        ui.end_row();
-                    });
-
-                    if changed || ui.button("Rebuild").clicked() {
-                        self.rebuild_box();
-                    }
-
-                    if let Some(ref err) = self.last_error {
-                        ui.colored_label(egui::Color32::LIGHT_RED, err);
-                    }
-                });
+        if actions.theme_changed {
+            ThemeTokens::for_mode(self.ui_state.theme_mode).apply(ctx, self.ui_state.theme_mode);
+        }
+        if actions.rebuild_box {
+            self.rebuild_box();
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(20, 23, 28)))
+            .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
                 let response = ui.interact(
@@ -245,7 +174,6 @@ impl eframe::App for ZeroCubeApp {
                     .mesh
                     .as_ref()
                     .map(|m| (self.mesh_version, Arc::clone(m)));
-
                 let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
                 let cb = egui_wgpu::Callback::new_paint_callback(
                     rect,
@@ -257,59 +185,24 @@ impl eframe::App for ZeroCubeApp {
                 );
                 ui.painter().add(cb);
 
-                // ViewCube quick-orientation overlay (top-right).
-                egui::Area::new(egui::Id::new("viewcube_hud"))
-                    .fixed_pos(egui::pos2(rect.right() - 165.0, rect.top() + 10.0))
-                    .show(ctx, |ui| {
-                        egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                if ui.small_button("ISO").clicked() {
-                                    self.camera.set_iso();
-                                }
-                                if ui.small_button("TOP").clicked() {
-                                    self.camera.set_top();
-                                }
-                                if ui.small_button("FRT").clicked() {
-                                    self.camera.set_front();
-                                }
-                                if ui.small_button("RGT").clicked() {
-                                    self.camera.set_right();
-                                }
-                            });
-                        });
-                    });
-
-                // Live telemetry HUD (bottom-left).
                 let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
-                egui::Area::new(egui::Id::new("telemetry_hud"))
-                    .fixed_pos(egui::pos2(rect.left() + 12.0, rect.bottom() - 28.0))
-                    .show(ctx, |ui| {
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{}  |  IPC: {:.2} ms  |  Tris: {}",
-                                self.core_status, self.last_ipc_ms, tri_count
-                            ))
-                            .small()
-                            .color(egui::Color32::from_rgb(165, 175, 190)),
-                        );
-                    });
+                draw_viewport_overlays(
+                    ctx,
+                    rect,
+                    &mut self.camera,
+                    &self.core_status,
+                    self.last_ipc_ms,
+                    tri_count,
+                );
             });
     }
-}
-
-fn configure_inventor_dark_theme(ctx: &egui::Context) {
-    let mut visuals = egui::Visuals::dark();
-    visuals.panel_fill = egui::Color32::from_rgb(33, 37, 43);
-    visuals.window_fill = egui::Color32::from_rgb(38, 43, 50);
-    visuals.selection.bg_fill = egui::Color32::from_rgb(0, 145, 230);
-    ctx.set_visuals(visuals);
 }
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ZeroCubeCAD")
-            .with_inner_size([1280.0, 760.0]),
+            .with_inner_size([1360.0, 820.0]),
         depth_buffer: 32,
         ..Default::default()
     };
