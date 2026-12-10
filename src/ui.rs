@@ -1,4 +1,4 @@
-//! Inventor + Blender inspired UI chrome for `zero-cube-cad` (F11-F15).
+//! Parametric CAD UI chrome for `zero-cube-cad` (F11-F15).
 
 use eframe::egui::{self, Color32, RichText, Stroke};
 use glam::Vec3;
@@ -183,7 +183,7 @@ pub fn draw_top_chrome(
             });
         });
 
-    // 3. Inventor-style Hierarchical Ribbon (Big Buttons + Compact Stacks)
+    // 3. Hierarchical Ribbon (Big Buttons + Compact Stacks)
     egui::TopBottomPanel::top("ribbon_bar")
         .frame(
             egui::Frame::NONE

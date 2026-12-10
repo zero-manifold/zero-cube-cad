@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 //! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F11-F15).
 
 mod backend;

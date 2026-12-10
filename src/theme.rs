@@ -1,4 +1,4 @@
-//! Inventor Slate Dark and Industrial Light theme tokens for `zero-cube-cad`.
+//! Slate Dark and Industrial Light theme tokens for `zero-cube-cad`.
 
 use eframe::egui::{self, Color32, Stroke};
 

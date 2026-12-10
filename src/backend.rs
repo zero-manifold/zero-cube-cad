@@ -40,10 +40,19 @@ pub struct SidecarBackend {
 
 impl SidecarBackend {
     pub fn spawn(binary_path: &Path) -> Result<Self, BackendError> {
-        let mut child = ProcessCommand::new(binary_path)
-            .stdin(Stdio::piped())
+        let mut cmd = ProcessCommand::new(binary_path);
+        cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::inherit());
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let mut child = cmd
             .spawn()
             .map_err(|e| BackendError::Spawn(format!("{}: {e}", binary_path.display())))?;
 
