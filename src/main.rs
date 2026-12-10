@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F11-F15).
+//! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F18-F20).
 
 mod backend;
 mod camera;
+mod commands;
+mod icons;
 mod protocol;
 mod theme;
 mod ui;
@@ -16,11 +18,12 @@ use eframe::egui_wgpu;
 
 use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
+use crate::commands::{AppCommand, CommandPaletteState};
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
-use crate::theme::ThemeTokens;
+use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
-    draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_top_chrome,
-    draw_viewport_overlays, UiActions, UiState,
+    draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
+    draw_top_chrome, draw_viewport_overlays, UiActions, UiState,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -30,6 +33,8 @@ struct ZeroCubeApp {
     last_ipc_ms: f64,
     camera: OrbitCamera,
     ui_state: UiState,
+    palette: CommandPaletteState,
+    pie_center: Option<egui::Pos2>,
     mesh: Option<Arc<MeshData>>,
     mesh_version: u64,
     last_error: Option<String>,
@@ -76,6 +81,8 @@ impl ZeroCubeApp {
             last_ipc_ms,
             camera: OrbitCamera::default(),
             ui_state,
+            palette: CommandPaletteState::default(),
+            pie_center: None,
             mesh: None,
             mesh_version: 0,
             last_error: None,
@@ -106,12 +113,49 @@ impl ZeroCubeApp {
             }
         }
     }
+
+    fn execute_command(&mut self, ctx: &egui::Context, cmd: AppCommand) {
+        match cmd {
+            AppCommand::ViewIso => self.camera.set_iso(),
+            AppCommand::ViewTop => self.camera.set_top(),
+            AppCommand::ViewFront => self.camera.set_front(),
+            AppCommand::ViewRight => self.camera.set_right(),
+            AppCommand::ViewBack => self.camera.set_back(),
+            AppCommand::ViewLeft => self.camera.set_left(),
+            AppCommand::ResetCamera => self.camera.reset(),
+            AppCommand::ToggleProperties => {
+                self.ui_state.show_properties = !self.ui_state.show_properties;
+            }
+            AppCommand::ToggleTheme => {
+                self.ui_state.theme_mode = match self.ui_state.theme_mode {
+                    ThemeMode::Dark => ThemeMode::Light,
+                    ThemeMode::Light => ThemeMode::Dark,
+                };
+                ThemeTokens::for_mode(self.ui_state.theme_mode)
+                    .apply(ctx, self.ui_state.theme_mode);
+            }
+            AppCommand::ToggleZen => {
+                self.ui_state.zen_mode = !self.ui_state.zen_mode;
+            }
+            AppCommand::RebuildBox => self.rebuild_box(),
+        }
+    }
 }
 
 impl eframe::App for ZeroCubeApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if ctx.input(|i| i.key_pressed(egui::Key::F12)) {
             self.ui_state.zen_mode = !self.ui_state.zen_mode;
+        }
+        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::K)) {
+            self.palette.toggle();
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Q)) && !self.palette.open {
+            self.pie_center = if self.pie_center.is_some() {
+                None
+            } else {
+                ctx.pointer_hover_pos()
+            };
         }
 
         let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode);
@@ -146,6 +190,8 @@ impl eframe::App for ZeroCubeApp {
             self.rebuild_box();
         }
 
+        let mut pending_cmd = self.palette.draw(ctx);
+
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
             .show(ctx, |ui| {
@@ -155,6 +201,10 @@ impl eframe::App for ZeroCubeApp {
                     ui.id().with("viewport_drag"),
                     egui::Sense::click_and_drag(),
                 );
+
+                if response.secondary_clicked() {
+                    self.pie_center = response.interact_pointer_pos();
+                }
 
                 if response.dragged_by(egui::PointerButton::Middle)
                     || response.dragged_by(egui::PointerButton::Primary)
@@ -188,15 +238,31 @@ impl eframe::App for ZeroCubeApp {
                 ui.painter().add(cb);
 
                 let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
-                draw_viewport_overlays(
+                if let Some(cmd) = draw_viewport_overlays(
                     ctx,
                     rect,
                     &mut self.camera,
                     &self.core_status,
                     self.last_ipc_ms,
                     tri_count,
-                );
+                ) {
+                    pending_cmd = Some(cmd);
+                }
             });
+
+        if let Some(center) = self.pie_center {
+            let (pie_cmd, close) = draw_radial_pie_menu(ctx, center, tokens);
+            if let Some(cmd) = pie_cmd {
+                pending_cmd = Some(cmd);
+            }
+            if close {
+                self.pie_center = None;
+            }
+        }
+
+        if let Some(cmd) = pending_cmd {
+            self.execute_command(ctx, cmd);
+        }
     }
 }
 
