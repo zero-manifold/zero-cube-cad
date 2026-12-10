@@ -47,6 +47,7 @@ zero-cube-cad/
 
 - **Builds diarios (*Pre-release*):** disponibles en la pestaña [**Releases**](https://github.com/zero-manifold/zero-cube-cad/releases) (paquete portátil para Windows con `zc-server.exe` incluido y binario Linux).
 - **Compilar y probar en local:** consulta [**docs/BUILDING.md**](docs/BUILDING.md).
+- **Cómo contribuir (humanos y agentes):** consulta [**CONTRIBUTING.md**](CONTRIBUTING.md) y [**AGENTS.md**](AGENTS.md).
 
 ---
 
