@@ -71,6 +71,11 @@ impl ThemeTokens {
         visuals.extreme_bg_color = self.bg_input;
         visuals.faint_bg_color = self.bg_ribbon;
         visuals.override_text_color = Some(self.text);
+        visuals.window_corner_radius = egui::CornerRadius::same(3);
+        visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(2);
+        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(2);
+        visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(2);
+        visuals.widgets.active.corner_radius = egui::CornerRadius::same(2);
         visuals.window_stroke = Stroke::new(1.0_f32, self.border);
         visuals.selection.bg_fill = self.accent;
         visuals.selection.stroke = Stroke::new(1.0_f32, self.accent_bright);

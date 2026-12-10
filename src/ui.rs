@@ -1,9 +1,11 @@
-//! Parametric CAD UI chrome for `zero-cube-cad` (F11-F15).
+//! Parametric CAD UI chrome for `zero-cube-cad` (F11-F20).
 
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use glam::Vec3;
 
 use crate::camera::OrbitCamera;
+use crate::commands::AppCommand;
+use crate::icons::{draw_tool_icon, draw_viewcube, ToolIconKind};
 use crate::theme::{ThemeMode, ThemeTokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,15 +197,21 @@ pub fn draw_top_chrome(
             ui.horizontal(|ui| {
                 // Group: Sketch
                 ribbon_group(ui, "Sketch", tokens, |ui| {
-                    let _ = big_ribbon_btn(ui, "2D\nSketch", false);
+                    let _ = icon_ribbon_btn(ui, "2D Sketch", ToolIconKind::Sketch2D, false, tokens);
                 });
 
                 // Group: Create
                 ribbon_group(ui, "Create", tokens, |ui| {
-                    if big_ribbon_btn(ui, "Box /\nExtrude", state.show_properties) {
+                    if icon_ribbon_btn(
+                        ui,
+                        "Box / Extrude",
+                        ToolIconKind::Extrude,
+                        state.show_properties,
+                        tokens,
+                    ) {
                         state.show_properties = !state.show_properties;
                     }
-                    let _ = big_ribbon_btn(ui, "Revolve", false);
+                    let _ = icon_ribbon_btn(ui, "Revolve", ToolIconKind::Revolve, false, tokens);
                     ui.vertical(|ui| {
                         let _ = ui.small_button("Sweep");
                         let _ = ui.small_button("Loft");
@@ -218,7 +226,7 @@ pub fn draw_top_chrome(
 
                 // Group: Modify
                 ribbon_group(ui, "Modify", tokens, |ui| {
-                    let _ = big_ribbon_btn(ui, "Fillet", false);
+                    let _ = icon_ribbon_btn(ui, "Fillet", ToolIconKind::Fillet, false, tokens);
                     ui.vertical(|ui| {
                         let _ = ui.small_button("Chamfer");
                         let _ = ui.small_button("Shell");
@@ -228,7 +236,7 @@ pub fn draw_top_chrome(
 
                 // Group: Work Features
                 ribbon_group(ui, "Work Features", tokens, |ui| {
-                    let _ = big_ribbon_btn(ui, "Plane", false);
+                    let _ = icon_ribbon_btn(ui, "Plane", ToolIconKind::Plane, false, tokens);
                     ui.vertical(|ui| {
                         let _ = ui.small_button("Axis");
                         let _ = ui.small_button("Point");
@@ -238,8 +246,13 @@ pub fn draw_top_chrome(
 
                 // Group: Additive (AM)
                 ribbon_group(ui, "Additive (AM)", tokens, |ui| {
-                    let _ =
-                        big_ribbon_btn(ui, "Slice\nB-Rep", state.workspace == WorkspaceKind::Am);
+                    let _ = icon_ribbon_btn(
+                        ui,
+                        "Slice B-Rep",
+                        ToolIconKind::SliceAm,
+                        state.workspace == WorkspaceKind::Am,
+                        tokens,
+                    );
                     ui.vertical(|ui| {
                         let _ = ui.small_button("Gyroid Infill");
                         let _ = ui.small_button("Supports");
@@ -448,38 +461,45 @@ pub fn draw_viewport_overlays(
     core_status: &str,
     last_ipc_ms: f64,
     tri_count: usize,
-) {
-    // 1. ViewCube + Orientation Controls (top-right)
-    egui::Area::new(egui::Id::new("viewcube_hud"))
-        .fixed_pos(egui::pos2(rect.right() - 196.0, rect.top() + 10.0))
+) -> Option<AppCommand> {
+    let mut triggered = None;
+
+    // 1. Interactive 3D ViewCube + Mini Navigation Bar (top-right)
+    let cube_rect = Rect::from_min_size(
+        Pos2::new(rect.right() - 96.0, rect.top() + 12.0),
+        egui::vec2(82.0, 82.0),
+    );
+    egui::Area::new(egui::Id::new("viewcube_3d"))
+        .fixed_pos(cube_rect.min)
+        .show(ctx, |ui| {
+            let (allocated, _) = ui.allocate_exact_size(cube_rect.size(), egui::Sense::hover());
+            if let Some(cmd) = draw_viewcube(ui, allocated, camera) {
+                triggered = Some(cmd);
+            }
+        });
+
+    egui::Area::new(egui::Id::new("viewport_nav_bar"))
+        .fixed_pos(Pos2::new(rect.right() - 42.0, rect.top() + 102.0))
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        if ui.small_button("ISO").clicked() {
-                            camera.set_iso();
-                        }
-                        if ui.small_button("TOP").clicked() {
-                            camera.set_top();
-                        }
-                        if ui.small_button("FRT").clicked() {
-                            camera.set_front();
-                        }
-                        if ui.small_button("RGT").clicked() {
-                            camera.set_right();
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if ui.small_button("BCK").clicked() {
-                            camera.set_back();
-                        }
-                        if ui.small_button("LFT").clicked() {
-                            camera.set_left();
-                        }
-                        if ui.small_button("Reset").clicked() {
-                            camera.reset();
-                        }
-                    });
+                    if ui.small_button("ISO").on_hover_text("Isometric").clicked() {
+                        triggered = Some(AppCommand::ViewIso);
+                    }
+                    if ui
+                        .small_button("RST")
+                        .on_hover_text("Reset Camera")
+                        .clicked()
+                    {
+                        triggered = Some(AppCommand::ResetCamera);
+                    }
+                    if ui
+                        .small_button("ZEN")
+                        .on_hover_text("Toggle Zen (F12)")
+                        .clicked()
+                    {
+                        triggered = Some(AppCommand::ToggleZen);
+                    }
                 });
             });
         });
@@ -521,6 +541,81 @@ pub fn draw_viewport_overlays(
                 .color(Color32::from_rgb(180, 190, 205)),
             );
         });
+
+    triggered
+}
+
+/// Radial Pie Menu triggered by `Q` or right-click inside the viewport (`F19`).
+pub fn draw_radial_pie_menu(
+    ctx: &egui::Context,
+    center: Pos2,
+    tokens: ThemeTokens,
+) -> (Option<AppCommand>, bool) {
+    let items: [(&str, AppCommand); 6] = [
+        ("TOP", AppCommand::ViewTop),
+        ("ISO", AppCommand::ViewIso),
+        ("Properties", AppCommand::ToggleProperties),
+        ("Reset", AppCommand::ResetCamera),
+        ("Zen (F12)", AppCommand::ToggleZen),
+        ("FRONT", AppCommand::ViewFront),
+    ];
+
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("radial_pie_menu"),
+    ));
+    let radius = 78.0_f32;
+    painter.circle(
+        center,
+        18.0_f32,
+        tokens.bg_prop,
+        Stroke::new(1.5_f32, tokens.accent),
+    );
+
+    let pointer = ctx.pointer_hover_pos();
+    let clicked = ctx.input(|i| i.pointer.primary_clicked());
+    let mut selected = None;
+
+    for (idx, (label, cmd)) in items.iter().enumerate() {
+        let angle = (idx as f32) * (std::f32::consts::TAU / 6.0) - std::f32::consts::FRAC_PI_2;
+        let item_pos = Pos2::new(
+            center.x + angle.cos() * radius,
+            center.y + angle.sin() * radius,
+        );
+        let pill_rect = Rect::from_center_size(item_pos, egui::vec2(74.0, 24.0));
+        let hovered = pointer.is_some_and(|p| pill_rect.contains(p));
+        let bg = if hovered {
+            tokens.accent
+        } else {
+            tokens.bg_prop
+        };
+        let border = if hovered {
+            tokens.accent_bright
+        } else {
+            tokens.border
+        };
+        painter.rect(
+            pill_rect,
+            egui::CornerRadius::same(3),
+            bg,
+            Stroke::new(1.2_f32, border),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            item_pos,
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(11.0),
+            if hovered { Color32::WHITE } else { tokens.text },
+        );
+        if hovered && clicked {
+            selected = Some(*cmd);
+        }
+    }
+
+    let close = selected.is_some()
+        || ctx.input(|i| i.key_pressed(egui::Key::Escape) || (clicked && selected.is_none()));
+    (selected, close)
 }
 
 fn ribbon_group(
@@ -536,9 +631,50 @@ fn ribbon_group(
     ui.separator();
 }
 
-fn big_ribbon_btn(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
-    let btn = egui::Button::new(label)
-        .min_size(egui::vec2(54.0, 44.0))
-        .selected(active);
-    ui.add(btn).clicked()
+fn icon_ribbon_btn(
+    ui: &mut egui::Ui,
+    label: &str,
+    kind: ToolIconKind,
+    active: bool,
+    tokens: ThemeTokens,
+) -> bool {
+    let size = egui::vec2(66.0, 52.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let fill = if active {
+            tokens.accent.gamma_multiply(0.28)
+        } else if response.hovered() {
+            tokens.bg_prop
+        } else {
+            Color32::TRANSPARENT
+        };
+        let border = if active {
+            Stroke::new(1.0_f32, tokens.accent)
+        } else if response.hovered() {
+            Stroke::new(1.0_f32, tokens.border)
+        } else {
+            Stroke::NONE
+        };
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(2),
+            fill,
+            border,
+            egui::StrokeKind::Inside,
+        );
+
+        let icon_rect = Rect::from_center_size(
+            Pos2::new(rect.center().x, rect.top() + 17.0),
+            egui::vec2(26.0, 26.0),
+        );
+        draw_tool_icon(ui.painter(), icon_rect, kind, tokens.accent_bright);
+        ui.painter().text(
+            Pos2::new(rect.center().x, rect.bottom() - 10.0),
+            egui::Align2::CENTER_CENTER,
+            label,
+            egui::FontId::proportional(10.5),
+            tokens.text,
+        );
+    }
+    response.clicked()
 }
