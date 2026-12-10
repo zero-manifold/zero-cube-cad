@@ -45,7 +45,7 @@ struct ZeroCubeApp {
     height: f64,
     depth: f64,
     mesh: Option<Arc<MeshData>>,
-    mesh_dirty: bool,
+    mesh_version: u64,
     last_error: Option<String>,
 }
 
@@ -94,7 +94,7 @@ impl ZeroCubeApp {
             height: 15.0,
             depth: 10.0,
             mesh: None,
-            mesh_dirty: false,
+            mesh_version: 0,
             last_error: None,
         };
         app.rebuild_box();
@@ -114,7 +114,7 @@ impl ZeroCubeApp {
                 self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
                 if let CorePayload::Mesh(m) = reply.payload {
                     self.mesh = Some(Arc::new(m));
-                    self.mesh_dirty = true;
+                    self.mesh_version += 1;
                     self.last_error = None;
                 }
             }
@@ -241,12 +241,10 @@ impl eframe::App for ZeroCubeApp {
                     self.camera.zoom(1.0 - (scroll * 0.0015).clamp(-0.3, 0.3));
                 }
 
-                let pending_mesh = if self.mesh_dirty {
-                    self.mesh_dirty = false;
-                    self.mesh.clone()
-                } else {
-                    None
-                };
+                let mesh = self
+                    .mesh
+                    .as_ref()
+                    .map(|m| (self.mesh_version, Arc::clone(m)));
 
                 let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
                 let cb = egui_wgpu::Callback::new_paint_callback(
@@ -254,7 +252,7 @@ impl eframe::App for ZeroCubeApp {
                     ViewportCallback {
                         camera: self.camera,
                         aspect,
-                        pending_mesh,
+                        mesh,
                     },
                 );
                 ui.painter().add(cb);

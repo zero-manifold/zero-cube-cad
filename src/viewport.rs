@@ -103,6 +103,7 @@ pub struct ViewportResources {
     line_pipeline: wgpu::RenderPipeline,
     uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    uploaded_version: u64,
     mesh_vb: Option<wgpu::Buffer>,
     mesh_ib: Option<wgpu::Buffer>,
     mesh_index_count: u32,
@@ -245,6 +246,7 @@ impl ViewportResources {
             line_pipeline,
             uniform_buf,
             bind_group,
+            uploaded_version: 0,
             mesh_vb: None,
             mesh_ib: None,
             mesh_index_count: 0,
@@ -306,7 +308,7 @@ impl ViewportResources {
 pub struct ViewportCallback {
     pub camera: OrbitCamera,
     pub aspect: f32,
-    pub pending_mesh: Option<Arc<MeshData>>,
+    pub mesh: Option<(u64, Arc<MeshData>)>,
 }
 
 impl egui_wgpu::CallbackTrait for ViewportCallback {
@@ -319,8 +321,11 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
         callback_resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         if let Some(res) = callback_resources.get_mut::<ViewportResources>() {
-            if let Some(mesh) = &self.pending_mesh {
-                res.upload_mesh(device, mesh);
+            if let Some((ver, mesh)) = &self.mesh {
+                if *ver != res.uploaded_version {
+                    res.upload_mesh(device, mesh);
+                    res.uploaded_version = *ver;
+                }
             }
             let view_proj = self.camera.view_proj(self.aspect).to_cols_array_2d();
             let eye = self.camera.eye();
