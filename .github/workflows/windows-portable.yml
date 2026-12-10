@@ -1,0 +1,57 @@
+name: Build Portable Windows Bundle
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-bundle:
+    name: Build ZeroCubeCAD + zc-server (Windows x86_64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build zero-cube-cad (release)
+        run: cargo build --release
+
+      - name: Fetch latest zc-server.exe from zero-cube-core (or build fallback)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/zero-cube-cad.exe dist/
+          $coreUrl = "https://github.com/${{ github.repository_owner }}/zero-cube-core/releases/latest/download/zero-cube-core-windows-x86_64.zip"
+          try {
+            Invoke-WebRequest -Uri $coreUrl -OutFile core-win.zip -ErrorAction Stop
+            Expand-Archive -Path core-win.zip -DestinationPath dist -Force
+            Write-Output "Downloaded zc-server.exe from latest zero-cube-core release."
+          } catch {
+            Write-Output "No Windows core release asset yet; cloning zero-cube-core to build zc-server.exe..."
+            git clone --depth 1 "https://github.com/${{ github.repository_owner }}/zero-cube-core.git" _core_tmp
+            cargo build --manifest-path _core_tmp/Cargo.toml --release -p zc-server
+            Copy-Item _core_tmp/target/release/zc-server.exe dist/
+          }
+          Compress-Archive -Path dist/* -DestinationPath ZeroCubeCAD-windows-x86_64.zip -Force
+
+      - name: Upload Windows Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZeroCubeCAD-windows-x86_64
+          path: ZeroCubeCAD-windows-x86_64.zip
+
+      - name: Attach to GitHub Release (if tagged)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: ZeroCubeCAD-windows-x86_64.zip
+          generate_release_notes: true
