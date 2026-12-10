@@ -69,7 +69,7 @@ impl SidecarBackend {
         if let Ok(env_path) = std::env::var("ZEROCUBE_CORE_BIN") {
             let p = PathBuf::from(env_path);
             if p.is_file() {
-                return Some(p);
+                return Some(std::path::absolute(&p).unwrap_or(p));
             }
         }
 
@@ -91,7 +91,10 @@ impl SidecarBackend {
             }
         }
 
-        candidates.into_iter().find(|p| p.is_file())
+        candidates
+            .into_iter()
+            .find(|p| p.is_file())
+            .map(|p| std::path::absolute(&p).unwrap_or(p))
     }
 }
 
