@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propón una mejora de interfaz, herramienta o flujo en zero-cube-cad
+title: "feat(cad): "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problema o flujo de trabajo
+      description: Qué tarea de modelado, boceto, AM o dibujo quieres mejorar.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Cómo debería integrarse en Ribbon, Viewport, Command Palette o Pie Menu.
+    validations:
+      required: false

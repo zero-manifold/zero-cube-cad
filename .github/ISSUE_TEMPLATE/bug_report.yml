@@ -1,0 +1,36 @@
+name: Bug Report
+description: Reporta un fallo en zero-cube-cad (UI, viewport wgpu o Sidecar IPC)
+title: "fix(cad): "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción del fallo
+      description: Qué ocurrió y qué esperabas que ocurriera.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión / Nightly / Commit
+      placeholder: "nightly-YYYY-MM-DD / commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema operativo y GPU
+      options:
+        - Windows (DX12 / Vulkan)
+        - Linux (Vulkan / Wayland / X11)
+        - macOS (Metal)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: "1. Abrir ZeroCubeCAD...\n2. Seleccionar Cylinder..."
+    validations:
+      required: false
