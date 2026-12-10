@@ -63,6 +63,36 @@ impl MaterialKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrimitiveKind {
+    Box,
+    Cylinder,
+    Sphere,
+    Cone,
+}
+
+impl PrimitiveKind {
+    pub const ALL: [Self; 4] = [Self::Box, Self::Cylinder, Self::Sphere, Self::Cone];
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::Box => "Box",
+            Self::Cylinder => "Cylinder",
+            Self::Sphere => "Sphere",
+            Self::Cone => "Cone",
+        }
+    }
+
+    pub fn node_name(self) -> &'static str {
+        match self {
+            Self::Box => "Box1",
+            Self::Cylinder => "Cylinder1",
+            Self::Sphere => "Sphere1",
+            Self::Cone => "Cone1",
+        }
+    }
+}
+
 pub struct UiState {
     pub workspace: WorkspaceKind,
     pub material: MaterialKind,
@@ -70,9 +100,14 @@ pub struct UiState {
     pub zen_mode: bool,
     pub show_properties: bool,
     pub tree_filter: String,
+    pub primitive: PrimitiveKind,
     pub width: f64,
     pub height: f64,
     pub depth: f64,
+    pub radius: f64,
+    pub top_radius: f64,
+    pub segments: u32,
+    pub rings: u32,
 }
 
 impl Default for UiState {
@@ -84,15 +119,20 @@ impl Default for UiState {
             zen_mode: false,
             show_properties: true,
             tree_filter: String::new(),
+            primitive: PrimitiveKind::Box,
             width: 20.0,
             height: 15.0,
             depth: 10.0,
+            radius: 10.0,
+            top_radius: 4.0,
+            segments: 32,
+            rings: 16,
         }
     }
 }
 
 pub struct UiActions {
-    pub rebuild_box: bool,
+    pub rebuild_active: bool,
     pub theme_changed: bool,
 }
 
@@ -211,6 +251,16 @@ pub fn draw_top_chrome(
                     ) {
                         state.show_properties = !state.show_properties;
                     }
+                    ui.vertical(|ui| {
+                        for kind in PrimitiveKind::ALL {
+                            let selected = state.primitive == kind;
+                            if ui.selectable_label(selected, kind.short_label()).clicked() {
+                                state.primitive = kind;
+                                state.show_properties = true;
+                                actions.rebuild_active = true;
+                            }
+                        }
+                    });
                     let _ = icon_ribbon_btn(ui, "Revolve", ToolIconKind::Revolve, false, tokens);
                     ui.vertical(|ui| {
                         let _ = ui.small_button("Sweep");
@@ -301,9 +351,13 @@ pub fn draw_model_browser(ctx: &egui::Context, state: &mut UiState, tokens: Them
                     if matches("Origin (XY, XZ, YZ)") {
                         ui.label(RichText::new("Origin (XY, XZ, YZ)").color(tokens.text_dim));
                     }
-                    if matches("Box1")
+                    let node_name = state.primitive.node_name();
+                    if matches(node_name)
                         && ui
-                            .selectable_label(state.show_properties, "Box1 (B-Rep Solid)")
+                            .selectable_label(
+                                state.show_properties,
+                                format!("{node_name} (B-Rep Solid)"),
+                            )
                             .clicked()
                     {
                         state.show_properties = true;
@@ -326,83 +380,250 @@ pub fn draw_properties_panel(
         return;
     }
 
-    egui::Window::new("Properties — Box1")
+    let node_name = state.primitive.node_name();
+    egui::Window::new(format!("Properties — {node_name}"))
         .default_pos([250.0, 158.0])
         .default_width(255.0)
         .resizable(false)
         .collapsible(true)
         .show(ctx, |ui| {
             ui.label(
-                RichText::new("Box1 > Feature F1")
+                RichText::new(format!("{node_name} > Feature F1"))
                     .small()
                     .color(tokens.accent_bright),
             );
             ui.separator();
 
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Presets:").small().color(tokens.text_dim));
-                if ui.small_button("20x15x10").clicked() {
-                    state.width = 20.0;
-                    state.height = 15.0;
-                    state.depth = 10.0;
-                    actions.rebuild_box = true;
-                }
-                if ui.small_button("10 Cube").clicked() {
-                    state.width = 10.0;
-                    state.height = 10.0;
-                    state.depth = 10.0;
-                    actions.rebuild_box = true;
-                }
-                if ui.small_button("Plate").clicked() {
-                    state.width = 40.0;
-                    state.height = 30.0;
-                    state.depth = 5.0;
-                    actions.rebuild_box = true;
-                }
-            });
-            ui.add_space(6.0);
-
             let mut changed = false;
-            egui::Grid::new("box_props_grid")
-                .num_columns(2)
-                .spacing([12.0, 6.0])
-                .show(ui, |ui| {
-                    ui.label("Width (X):");
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(&mut state.width)
-                                .range(0.1..=500.0)
-                                .speed(0.2)
-                                .suffix(" mm"),
-                        )
-                        .changed();
-                    ui.end_row();
+            match state.primitive {
+                PrimitiveKind::Box => {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Presets:").small().color(tokens.text_dim));
+                        if ui.small_button("20x15x10").clicked() {
+                            state.width = 20.0;
+                            state.height = 15.0;
+                            state.depth = 10.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("10 Cube").clicked() {
+                            state.width = 10.0;
+                            state.height = 10.0;
+                            state.depth = 10.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("Plate").clicked() {
+                            state.width = 40.0;
+                            state.height = 30.0;
+                            state.depth = 5.0;
+                            actions.rebuild_active = true;
+                        }
+                    });
+                    ui.add_space(6.0);
 
-                    ui.label("Height (Y):");
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(&mut state.height)
-                                .range(0.1..=500.0)
-                                .speed(0.2)
-                                .suffix(" mm"),
-                        )
-                        .changed();
-                    ui.end_row();
+                    egui::Grid::new("box_props_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Width (X):");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.width)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
 
-                    ui.label("Depth (Z):");
-                    changed |= ui
-                        .add(
-                            egui::DragValue::new(&mut state.depth)
-                                .range(0.1..=500.0)
-                                .speed(0.2)
-                                .suffix(" mm"),
-                        )
-                        .changed();
-                    ui.end_row();
-                });
+                            ui.label("Height (Y):");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.height)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Depth (Z):");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.depth)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+                        });
+                }
+                PrimitiveKind::Cylinder => {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Presets:").small().color(tokens.text_dim));
+                        if ui.small_button("R10 H20").clicked() {
+                            state.radius = 10.0;
+                            state.height = 20.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("Pin").clicked() {
+                            state.radius = 3.0;
+                            state.height = 18.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("Disk").clicked() {
+                            state.radius = 15.0;
+                            state.height = 4.0;
+                            actions.rebuild_active = true;
+                        }
+                    });
+                    ui.add_space(6.0);
+
+                    egui::Grid::new("cyl_props_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Radius:");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.radius)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Height (Z):");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.height)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Segments:");
+                            changed |= ui
+                                .add(egui::DragValue::new(&mut state.segments).range(6..=128))
+                                .changed();
+                            ui.end_row();
+                        });
+                }
+                PrimitiveKind::Sphere => {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Presets:").small().color(tokens.text_dim));
+                        if ui.small_button("R10").clicked() {
+                            state.radius = 10.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("R5").clicked() {
+                            state.radius = 5.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("R20").clicked() {
+                            state.radius = 20.0;
+                            actions.rebuild_active = true;
+                        }
+                    });
+                    ui.add_space(6.0);
+
+                    egui::Grid::new("sphere_props_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Radius:");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.radius)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Rings:");
+                            changed |= ui
+                                .add(egui::DragValue::new(&mut state.rings).range(4..=64))
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Sectors:");
+                            changed |= ui
+                                .add(egui::DragValue::new(&mut state.segments).range(6..=128))
+                                .changed();
+                            ui.end_row();
+                        });
+                }
+                PrimitiveKind::Cone => {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Presets:").small().color(tokens.text_dim));
+                        if ui.small_button("Cone").clicked() {
+                            state.radius = 10.0;
+                            state.top_radius = 0.0;
+                            state.height = 20.0;
+                            actions.rebuild_active = true;
+                        }
+                        if ui.small_button("Frustum").clicked() {
+                            state.radius = 10.0;
+                            state.top_radius = 4.0;
+                            state.height = 16.0;
+                            actions.rebuild_active = true;
+                        }
+                    });
+                    ui.add_space(6.0);
+
+                    egui::Grid::new("cone_props_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Bottom R:");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.radius)
+                                        .range(0.0..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Top R:");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.top_radius)
+                                        .range(0.0..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Height (Z):");
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(&mut state.height)
+                                        .range(0.1..=500.0)
+                                        .speed(0.2)
+                                        .suffix(" mm"),
+                                )
+                                .changed();
+                            ui.end_row();
+
+                            ui.label("Segments:");
+                            changed |= ui
+                                .add(egui::DragValue::new(&mut state.segments).range(6..=128))
+                                .changed();
+                            ui.end_row();
+                        });
+                }
+            }
 
             if changed {
-                actions.rebuild_box = true;
+                actions.rebuild_active = true;
             }
 
             if let Some(err) = last_error {
@@ -413,11 +634,11 @@ pub fn draw_properties_panel(
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button("OK").clicked() {
-                    actions.rebuild_box = true;
+                    actions.rebuild_active = true;
                     state.show_properties = false;
                 }
                 if ui.button("Rebuild").clicked() {
-                    actions.rebuild_box = true;
+                    actions.rebuild_active = true;
                 }
             });
         });
@@ -439,7 +660,7 @@ pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeT
                 ui.separator();
                 ui.label(RichText::new("Timeline:").small().color(tokens.text_dim));
                 let _ = ui.small_button("Origin");
-                let _ = ui.small_button("F1: Box1");
+                let _ = ui.small_button(format!("F1: {}", state.primitive.node_name()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         RichText::new(format!(
@@ -554,10 +775,10 @@ pub fn draw_radial_pie_menu(
     let items: [(&str, AppCommand); 6] = [
         ("TOP", AppCommand::ViewTop),
         ("ISO", AppCommand::ViewIso),
-        ("Properties", AppCommand::ToggleProperties),
-        ("Reset", AppCommand::ResetCamera),
-        ("Zen (F12)", AppCommand::ToggleZen),
-        ("FRONT", AppCommand::ViewFront),
+        ("Cylinder", AppCommand::CreateCylinder),
+        ("Sphere", AppCommand::CreateSphere),
+        ("Cone", AppCommand::CreateCone),
+        ("Box", AppCommand::CreateBox),
     ];
 
     let painter = ctx.layer_painter(egui::LayerId::new(

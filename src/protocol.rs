@@ -15,7 +15,27 @@ pub struct Request {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     Ping,
-    CreateBox { width: f64, height: f64, depth: f64 },
+    CreateBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+    },
+    CreateCylinder {
+        radius: f64,
+        height: f64,
+        segments: u32,
+    },
+    CreateSphere {
+        radius: f64,
+        rings: u32,
+        sectors: u32,
+    },
+    CreateCone {
+        bottom_radius: f64,
+        top_radius: f64,
+        height: f64,
+        segments: u32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
