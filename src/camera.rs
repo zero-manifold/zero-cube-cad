@@ -43,9 +43,32 @@ impl OrbitCamera {
         self.pitch = 0.0;
     }
 
+    pub fn set_back(&mut self) {
+        self.yaw = std::f32::consts::PI;
+        self.pitch = 0.0;
+    }
+
+    pub fn set_left(&mut self) {
+        self.yaw = -std::f32::consts::FRAC_PI_2;
+        self.pitch = 0.0;
+    }
+
     pub fn set_iso(&mut self) {
         self.yaw = std::f32::consts::FRAC_PI_4;
         self.pitch = 0.55;
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::iso();
+    }
+
+    /// Projects a world-space unit axis into 2D screen offsets `(right, -up)` for the XYZ triad.
+    pub fn project_axis_2d(&self, axis: Vec3) -> [f32; 2] {
+        let eye = self.eye();
+        let forward = (self.target - eye).normalize_or_zero();
+        let right = forward.cross(Vec3::Z).normalize_or_zero();
+        let up = right.cross(forward).normalize_or_zero();
+        [axis.dot(right), -axis.dot(up)]
     }
 
     pub fn orbit(&mut self, delta_yaw: f32, delta_pitch: f32) {

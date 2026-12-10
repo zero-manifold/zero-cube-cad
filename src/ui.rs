@@ -1,0 +1,544 @@
+//! Inventor + Blender inspired UI chrome for `zero-cube-cad` (F11-F15).
+
+use eframe::egui::{self, Color32, RichText, Stroke};
+use glam::Vec3;
+
+use crate::camera::OrbitCamera;
+use crate::theme::{ThemeMode, ThemeTokens};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceKind {
+    Model3D,
+    Sketch,
+    Am,
+    SheetMetal,
+    Cam,
+    Electrical,
+    Drawing,
+    Nodes,
+}
+
+impl WorkspaceKind {
+    pub const ALL: [Self; 8] = [
+        Self::Model3D,
+        Self::Sketch,
+        Self::Am,
+        Self::SheetMetal,
+        Self::Cam,
+        Self::Electrical,
+        Self::Drawing,
+        Self::Nodes,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Model3D => "3D Model",
+            Self::Sketch => "Sketch",
+            Self::Am => "AM (3D Print)",
+            Self::SheetMetal => "Sheet Metal",
+            Self::Cam => "CAM",
+            Self::Electrical => "Electrical",
+            Self::Drawing => "Drawing",
+            Self::Nodes => "Nodes",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaterialKind {
+    Aluminum6061,
+    PlaMatte,
+    Steel1045,
+}
+
+impl MaterialKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Aluminum6061 => "Aluminum 6061",
+            Self::PlaMatte => "PLA Matte (AM)",
+            Self::Steel1045 => "Steel 1045",
+        }
+    }
+}
+
+pub struct UiState {
+    pub workspace: WorkspaceKind,
+    pub material: MaterialKind,
+    pub theme_mode: ThemeMode,
+    pub zen_mode: bool,
+    pub show_properties: bool,
+    pub tree_filter: String,
+    pub width: f64,
+    pub height: f64,
+    pub depth: f64,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self {
+            workspace: WorkspaceKind::Model3D,
+            material: MaterialKind::Aluminum6061,
+            theme_mode: ThemeMode::Dark,
+            zen_mode: false,
+            show_properties: true,
+            tree_filter: String::new(),
+            width: 20.0,
+            height: 15.0,
+            depth: 10.0,
+        }
+    }
+}
+
+pub struct UiActions {
+    pub rebuild_box: bool,
+    pub theme_changed: bool,
+}
+
+pub fn draw_top_chrome(
+    ctx: &egui::Context,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    core_status: &str,
+    actions: &mut UiActions,
+) {
+    // 1. Quick Access & Engineering Bar
+    egui::TopBottomPanel::top("quick_access_bar")
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_title)
+                .inner_margin(egui::Margin::symmetric(10, 5))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(" Z ")
+                        .strong()
+                        .color(Color32::WHITE)
+                        .background_color(tokens.accent),
+                );
+                ui.strong("ZeroCubeCAD 0.1");
+                ui.separator();
+
+                egui::ComboBox::from_id_salt("material_combo")
+                    .selected_text(state.material.label())
+                    .width(125.0)
+                    .show_ui(ui, |ui| {
+                        for mat in [
+                            MaterialKind::Aluminum6061,
+                            MaterialKind::PlaMatte,
+                            MaterialKind::Steel1045,
+                        ] {
+                            ui.selectable_value(&mut state.material, mat, mat.label());
+                        }
+                    });
+
+                let _ = ui.button(
+                    RichText::new("fx")
+                        .italics()
+                        .strong()
+                        .color(tokens.accent_bright),
+                );
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Zen (F12)").clicked() {
+                        state.zen_mode = true;
+                    }
+                    let theme_lbl = match state.theme_mode {
+                        ThemeMode::Dark => "Light",
+                        ThemeMode::Light => "Dark",
+                    };
+                    if ui.button(theme_lbl).clicked() {
+                        state.theme_mode = match state.theme_mode {
+                            ThemeMode::Dark => ThemeMode::Light,
+                            ThemeMode::Light => ThemeMode::Dark,
+                        };
+                        actions.theme_changed = true;
+                    }
+                    ui.label(
+                        RichText::new(core_status)
+                            .small()
+                            .color(Color32::from_rgb(52, 211, 153)),
+                    );
+                });
+            });
+        });
+
+    // 2. Workspace / Toolset Tabs
+    egui::TopBottomPanel::top("workspace_tabs")
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_panel)
+                .inner_margin(egui::Margin::symmetric(8, 3))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                for ws in WorkspaceKind::ALL {
+                    let selected = state.workspace == ws;
+                    if ui.selectable_label(selected, ws.label()).clicked() {
+                        state.workspace = ws;
+                    }
+                }
+            });
+        });
+
+    // 3. Inventor-style Hierarchical Ribbon (Big Buttons + Compact Stacks)
+    egui::TopBottomPanel::top("ribbon_bar")
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_ribbon)
+                .inner_margin(egui::Margin::symmetric(10, 6))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                // Group: Sketch
+                ribbon_group(ui, "Sketch", tokens, |ui| {
+                    let _ = big_ribbon_btn(ui, "2D\nSketch", false);
+                });
+
+                // Group: Create
+                ribbon_group(ui, "Create", tokens, |ui| {
+                    if big_ribbon_btn(ui, "Box /\nExtrude", state.show_properties) {
+                        state.show_properties = !state.show_properties;
+                    }
+                    let _ = big_ribbon_btn(ui, "Revolve", false);
+                    ui.vertical(|ui| {
+                        let _ = ui.small_button("Sweep");
+                        let _ = ui.small_button("Loft");
+                        let _ = ui.small_button("Coil");
+                    });
+                    ui.vertical(|ui| {
+                        let _ = ui.small_button("Hole");
+                        let _ = ui.small_button("Slot");
+                        let _ = ui.small_button("Rib");
+                    });
+                });
+
+                // Group: Modify
+                ribbon_group(ui, "Modify", tokens, |ui| {
+                    let _ = big_ribbon_btn(ui, "Fillet", false);
+                    ui.vertical(|ui| {
+                        let _ = ui.small_button("Chamfer");
+                        let _ = ui.small_button("Shell");
+                        let _ = ui.small_button("Boolean");
+                    });
+                });
+
+                // Group: Work Features
+                ribbon_group(ui, "Work Features", tokens, |ui| {
+                    let _ = big_ribbon_btn(ui, "Plane", false);
+                    ui.vertical(|ui| {
+                        let _ = ui.small_button("Axis");
+                        let _ = ui.small_button("Point");
+                        let _ = ui.small_button("UCS");
+                    });
+                });
+
+                // Group: Additive (AM)
+                ribbon_group(ui, "Additive (AM)", tokens, |ui| {
+                    let _ =
+                        big_ribbon_btn(ui, "Slice\nB-Rep", state.workspace == WorkspaceKind::Am);
+                    ui.vertical(|ui| {
+                        let _ = ui.small_button("Gyroid Infill");
+                        let _ = ui.small_button("Supports");
+                        let _ = ui.small_button("G-Code");
+                    });
+                });
+            });
+        });
+}
+
+pub fn draw_model_browser(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTokens) {
+    egui::SidePanel::left("model_browser")
+        .default_width(235.0)
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_panel)
+                .inner_margin(egui::Margin::same(8))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.strong("Model");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("Props").clicked() {
+                        state.show_properties = !state.show_properties;
+                    }
+                });
+            });
+            ui.add_space(4.0);
+            ui.add(
+                egui::TextEdit::singleline(&mut state.tree_filter)
+                    .hint_text("Search tree...")
+                    .desired_width(f32::INFINITY),
+            );
+            ui.separator();
+
+            let filter = state.tree_filter.to_lowercase();
+            let matches = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
+
+            egui::CollapsingHeader::new(RichText::new("Part1").strong())
+                .default_open(true)
+                .show(ui, |ui| {
+                    if matches("Solid Bodies (1)") {
+                        ui.label("Solid Bodies (1)");
+                    }
+                    if matches("Origin (XY, XZ, YZ)") {
+                        ui.label(RichText::new("Origin (XY, XZ, YZ)").color(tokens.text_dim));
+                    }
+                    if matches("Box1")
+                        && ui
+                            .selectable_label(state.show_properties, "Box1 (B-Rep Solid)")
+                            .clicked()
+                    {
+                        state.show_properties = true;
+                    }
+                    ui.label(
+                        RichText::new("x End of Part").color(Color32::from_rgb(248, 113, 113)),
+                    );
+                });
+        });
+}
+
+pub fn draw_properties_panel(
+    ctx: &egui::Context,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    last_error: Option<&str>,
+    actions: &mut UiActions,
+) {
+    if !state.show_properties {
+        return;
+    }
+
+    egui::Window::new("Properties — Box1")
+        .default_pos([250.0, 158.0])
+        .default_width(255.0)
+        .resizable(false)
+        .collapsible(true)
+        .show(ctx, |ui| {
+            ui.label(
+                RichText::new("Box1 > Feature F1")
+                    .small()
+                    .color(tokens.accent_bright),
+            );
+            ui.separator();
+
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Presets:").small().color(tokens.text_dim));
+                if ui.small_button("20x15x10").clicked() {
+                    state.width = 20.0;
+                    state.height = 15.0;
+                    state.depth = 10.0;
+                    actions.rebuild_box = true;
+                }
+                if ui.small_button("10 Cube").clicked() {
+                    state.width = 10.0;
+                    state.height = 10.0;
+                    state.depth = 10.0;
+                    actions.rebuild_box = true;
+                }
+                if ui.small_button("Plate").clicked() {
+                    state.width = 40.0;
+                    state.height = 30.0;
+                    state.depth = 5.0;
+                    actions.rebuild_box = true;
+                }
+            });
+            ui.add_space(6.0);
+
+            let mut changed = false;
+            egui::Grid::new("box_props_grid")
+                .num_columns(2)
+                .spacing([12.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label("Width (X):");
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(&mut state.width)
+                                .range(0.1..=500.0)
+                                .speed(0.2)
+                                .suffix(" mm"),
+                        )
+                        .changed();
+                    ui.end_row();
+
+                    ui.label("Height (Y):");
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(&mut state.height)
+                                .range(0.1..=500.0)
+                                .speed(0.2)
+                                .suffix(" mm"),
+                        )
+                        .changed();
+                    ui.end_row();
+
+                    ui.label("Depth (Z):");
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(&mut state.depth)
+                                .range(0.1..=500.0)
+                                .speed(0.2)
+                                .suffix(" mm"),
+                        )
+                        .changed();
+                    ui.end_row();
+                });
+
+            if changed {
+                actions.rebuild_box = true;
+            }
+
+            if let Some(err) = last_error {
+                ui.add_space(4.0);
+                ui.colored_label(Color32::LIGHT_RED, err);
+            }
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("OK").clicked() {
+                    actions.rebuild_box = true;
+                    state.show_properties = false;
+                }
+                if ui.button("Rebuild").clicked() {
+                    actions.rebuild_box = true;
+                }
+            });
+        });
+}
+
+pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeTokens) {
+    egui::TopBottomPanel::bottom("bottom_timeline")
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_title)
+                .inner_margin(egui::Margin::symmetric(10, 4))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Home").color(tokens.text_dim));
+                ui.separator();
+                ui.strong("Part1.zcc");
+                ui.separator();
+                ui.label(RichText::new("Timeline:").small().color(tokens.text_dim));
+                let _ = ui.small_button("Origin");
+                let _ = ui.small_button("F1: Box1");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} | GPL-3.0 | Local-First",
+                            state.workspace.label()
+                        ))
+                        .small()
+                        .color(tokens.text_dim),
+                    );
+                });
+            });
+        });
+}
+
+pub fn draw_viewport_overlays(
+    ctx: &egui::Context,
+    rect: egui::Rect,
+    camera: &mut OrbitCamera,
+    core_status: &str,
+    last_ipc_ms: f64,
+    tri_count: usize,
+) {
+    // 1. ViewCube + Orientation Controls (top-right)
+    egui::Area::new(egui::Id::new("viewcube_hud"))
+        .fixed_pos(egui::pos2(rect.right() - 196.0, rect.top() + 10.0))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        if ui.small_button("ISO").clicked() {
+                            camera.set_iso();
+                        }
+                        if ui.small_button("TOP").clicked() {
+                            camera.set_top();
+                        }
+                        if ui.small_button("FRT").clicked() {
+                            camera.set_front();
+                        }
+                        if ui.small_button("RGT").clicked() {
+                            camera.set_right();
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.small_button("BCK").clicked() {
+                            camera.set_back();
+                        }
+                        if ui.small_button("LFT").clicked() {
+                            camera.set_left();
+                        }
+                        if ui.small_button("Reset").clicked() {
+                            camera.reset();
+                        }
+                    });
+                });
+            });
+        });
+
+    // 2. Dynamic XYZ Triad (bottom-left)
+    let origin = egui::pos2(rect.left() + 42.0, rect.bottom() - 56.0);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("xyz_triad"),
+    ));
+    let len = 24.0_f32;
+    for (axis, color, label) in [
+        (Vec3::X, Color32::from_rgb(235, 75, 75), "X"),
+        (Vec3::Y, Color32::from_rgb(65, 215, 95), "Y"),
+        (Vec3::Z, Color32::from_rgb(70, 145, 245), "Z"),
+    ] {
+        let [dx, dy] = camera.project_axis_2d(axis);
+        let tip = egui::pos2(origin.x + dx * len, origin.y + dy * len);
+        painter.line_segment([origin, tip], Stroke::new(2.0_f32, color));
+        painter.text(
+            egui::pos2(tip.x + dx * 8.0, tip.y + dy * 8.0),
+            egui::Align2::CENTER_CENTER,
+            label,
+            egui::FontId::monospace(10.0),
+            color,
+        );
+    }
+
+    // 3. Live Telemetry HUD (bottom-right)
+    egui::Area::new(egui::Id::new("telemetry_hud"))
+        .fixed_pos(egui::pos2(rect.right() - 295.0, rect.bottom() - 26.0))
+        .show(ctx, |ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{core_status}  |  IPC: {last_ipc_ms:.2} ms  |  Tris: {tri_count}"
+                ))
+                .small()
+                .monospace()
+                .color(Color32::from_rgb(180, 190, 205)),
+            );
+        });
+}
+
+fn ribbon_group(
+    ui: &mut egui::Ui,
+    title: &str,
+    tokens: ThemeTokens,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    ui.vertical(|ui| {
+        ui.horizontal(add_contents);
+        ui.label(RichText::new(title).size(10.0).color(tokens.text_dim));
+    });
+    ui.separator();
+}
+
+fn big_ribbon_btn(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
+    let btn = egui::Button::new(label)
+        .min_size(egui::vec2(54.0, 44.0))
+        .selected(active);
+    ui.add(btn).clicked()
+}
