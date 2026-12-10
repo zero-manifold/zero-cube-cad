@@ -23,7 +23,7 @@ use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
     draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
-    draw_top_chrome, draw_viewport_overlays, UiActions, UiState,
+    draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -87,19 +87,38 @@ impl ZeroCubeApp {
             mesh_version: 0,
             last_error: None,
         };
-        app.rebuild_box();
+        app.rebuild_active();
         app
     }
 
-    fn rebuild_box(&mut self) {
+    fn rebuild_active(&mut self) {
         let Some(ref mut backend) = self.backend else {
             return;
         };
-        match backend.execute(Command::CreateBox {
-            width: self.ui_state.width,
-            height: self.ui_state.height,
-            depth: self.ui_state.depth,
-        }) {
+        let cmd = match self.ui_state.primitive {
+            PrimitiveKind::Box => Command::CreateBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+            },
+            PrimitiveKind::Cylinder => Command::CreateCylinder {
+                radius: self.ui_state.radius,
+                height: self.ui_state.height,
+                segments: self.ui_state.segments,
+            },
+            PrimitiveKind::Sphere => Command::CreateSphere {
+                radius: self.ui_state.radius,
+                rings: self.ui_state.rings,
+                sectors: self.ui_state.segments,
+            },
+            PrimitiveKind::Cone => Command::CreateCone {
+                bottom_radius: self.ui_state.radius,
+                top_radius: self.ui_state.top_radius,
+                height: self.ui_state.height,
+                segments: self.ui_state.segments,
+            },
+        };
+        match backend.execute(cmd) {
             Ok(reply) => {
                 self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
                 if let CorePayload::Mesh(m) = reply.payload {
@@ -137,7 +156,27 @@ impl ZeroCubeApp {
             AppCommand::ToggleZen => {
                 self.ui_state.zen_mode = !self.ui_state.zen_mode;
             }
-            AppCommand::RebuildBox => self.rebuild_box(),
+            AppCommand::CreateBox => {
+                self.ui_state.primitive = PrimitiveKind::Box;
+                self.ui_state.show_properties = true;
+                self.rebuild_active();
+            }
+            AppCommand::CreateCylinder => {
+                self.ui_state.primitive = PrimitiveKind::Cylinder;
+                self.ui_state.show_properties = true;
+                self.rebuild_active();
+            }
+            AppCommand::CreateSphere => {
+                self.ui_state.primitive = PrimitiveKind::Sphere;
+                self.ui_state.show_properties = true;
+                self.rebuild_active();
+            }
+            AppCommand::CreateCone => {
+                self.ui_state.primitive = PrimitiveKind::Cone;
+                self.ui_state.show_properties = true;
+                self.rebuild_active();
+            }
+            AppCommand::RebuildActive => self.rebuild_active(),
         }
     }
 }
@@ -160,7 +199,7 @@ impl eframe::App for ZeroCubeApp {
 
         let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode);
         let mut actions = UiActions {
-            rebuild_box: false,
+            rebuild_active: false,
             theme_changed: false,
         };
 
@@ -186,8 +225,8 @@ impl eframe::App for ZeroCubeApp {
         if actions.theme_changed {
             ThemeTokens::for_mode(self.ui_state.theme_mode).apply(ctx, self.ui_state.theme_mode);
         }
-        if actions.rebuild_box {
-            self.rebuild_box();
+        if actions.rebuild_active {
+            self.rebuild_active();
         }
 
         let mut pending_cmd = self.palette.draw(ctx);

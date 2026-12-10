@@ -14,7 +14,11 @@ pub enum AppCommand {
     ToggleProperties,
     ToggleTheme,
     ToggleZen,
-    RebuildBox,
+    CreateBox,
+    CreateCylinder,
+    CreateSphere,
+    CreateCone,
+    RebuildActive,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -87,8 +91,32 @@ pub const COMMANDS: &[CommandDef] = &[
         category: "UI",
     },
     CommandDef {
-        id: AppCommand::RebuildBox,
-        title: "Model: Rebuild Box1",
+        id: AppCommand::CreateBox,
+        title: "Primitive: Box",
+        shortcut: "",
+        category: "Model",
+    },
+    CommandDef {
+        id: AppCommand::CreateCylinder,
+        title: "Primitive: Cylinder",
+        shortcut: "",
+        category: "Model",
+    },
+    CommandDef {
+        id: AppCommand::CreateSphere,
+        title: "Primitive: Sphere",
+        shortcut: "",
+        category: "Model",
+    },
+    CommandDef {
+        id: AppCommand::CreateCone,
+        title: "Primitive: Cone",
+        shortcut: "",
+        category: "Model",
+    },
+    CommandDef {
+        id: AppCommand::RebuildActive,
+        title: "Model: Rebuild Active",
         shortcut: "F5",
         category: "Model",
     },

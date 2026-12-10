@@ -12,6 +12,7 @@ Aplicación CAD paramétrica 3D de escritorio escrita en **Rust** (`eframe` + `w
 ## Lo que funciona hoy
 
 - **Motor desacoplado (`SidecarBackend`):** ejecuta `zc-server` como proceso independiente (`stdin/stdout` JSON, `< 0.2 ms` de latencia local), evitando recompilar el núcleo geométrico al iterar la UI.
+- **Primitivas paramétricas en vivo:** `Box`, `Cylinder`, `Sphere` y `Cone` (completo o truncado) editables desde el Ribbon, `Properties`, `Ctrl+K` o el *Pie Menu*.
 - **Viewport 3D (`wgpu`):** sombreado de caras B-Rep, aristas nítidas, grilla de origen, tríada XYZ dinámica y cámara orbital fluida (`órbita`, `paneo`, `zoom`).
 - **ViewCube 3D interactivo:** cubo de orientación en tiempo real con clic directo a `TOP`, `FRT`, `RGT`, `BCK`, `LFT` e `ISO`.
 - **Interfaz industrial (`Slate Dark` / `Light`):** barra superior de ingeniería (`Material`, `fx`, selector de tema, `Zen F12`), pestañas de Workspace, Ribbon jerárquico con iconos vectoriales isométricos, `Model` Browser con filtro, panel flotante `Properties` con presets y `Timeline` inferior.
