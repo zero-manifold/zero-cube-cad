@@ -1,73 +1,54 @@
 # ZeroCubeCAD (`zero-cube-cad`)
 
-Aplicación CAD paramétrica 3D de escritorio en Rust (`wgpu` + `egui`), desacoplada del motor geométrico [`zero-cube-core`](https://github.com/zero-manifold/zero-cube-core) mediante Sidecar IPC.
+[![CI (App)](https://github.com/zero-manifold/zero-cube-cad/actions/workflows/ci.yml/badge.svg)](https://github.com/zero-manifold/zero-cube-cad/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-Licencia: **GPL-3.0**.
+Aplicación CAD paramétrica 3D de escritorio escrita en **Rust** (`eframe` + `wgpu`), desacoplada del motor geométrico [`zero-cube-core`](https://github.com/zero-manifold/zero-cube-core) mediante comunicación Sidecar IPC.
 
----
-
-## Primera prueba rápida en Linux
-
-### 1. Requisitos previos
-- **Rust (`rustup` / `cargo` stable):** https://rustup.rs
-- **Vulkan / Mesa** (drivers gráficos estándar de Linux para `wgpu`).
-- *(Opcional en Debian/Ubuntu si faltan librerías de ventana):*
-  ```bash
-  sudo apt update && sudo apt install -y build-essential pkg-config libxkbcommon-dev libwayland-dev
-  ```
+> **Estado actual:** Fase temprana de desarrollo (`0.1.x`). Ya cuenta con el corte vertical completo en Linux y Windows, renderizado B-Rep en `wgpu` y la base de interfaz paramétrica.
 
 ---
 
-### 2. Obtener `zero-cube-cad` y el binario `zc-server`
+## Lo que funciona hoy
 
-#### Opción A — Usando el binario precompilado (recomendada, sin compilar el core)
-```bash
-git clone https://github.com/zero-manifold/zero-cube-cad.git
-cd zero-cube-cad
-
-mkdir -p bin
-curl -fsSL https://github.com/zero-manifold/zero-cube-core/releases/latest/download/zero-cube-core-linux-x86_64.tar.gz \
-  | tar -xz -C bin
-chmod +x bin/zc-server
-```
-
-#### Opción B — Compilando `zero-cube-core` en local (repos lado a lado)
-```bash
-git clone https://github.com/zero-manifold/zero-cube-core.git
-git clone https://github.com/zero-manifold/zero-cube-cad.git
-
-cd zero-cube-core
-cargo build --release -p zc-server
-cd ../zero-cube-cad
-```
+- **Motor desacoplado (`SidecarBackend`):** ejecuta `zc-server` como proceso independiente (`stdin/stdout` JSON, `< 0.2 ms` de latencia local), evitando recompilar el núcleo geométrico al iterar la UI.
+- **Viewport 3D (`wgpu`):** sombreado de caras B-Rep, aristas nítidas, grilla de origen, tríada XYZ dinámica y cámara orbital fluida (`órbita`, `paneo`, `zoom`).
+- **ViewCube 3D interactivo:** cubo de orientación en tiempo real con clic directo a `TOP`, `FRT`, `RGT`, `BCK`, `LFT` e `ISO`.
+- **Interfaz industrial (`Slate Dark` / `Light`):** barra superior de ingeniería (`Material`, `fx`, selector de tema, `Zen F12`), pestañas de Workspace, Ribbon jerárquico con iconos vectoriales isométricos, `Model` Browser con filtro, panel flotante `Properties` con presets y `Timeline` inferior.
+- **Productividad:**
+  - **`Ctrl+K`:** *Command Palette* para buscar y ejecutar comandos por teclado.
+  - **`Q` o clic derecho en viewport:** *Radial Pie Menu* contextual bajo el cursor.
+  - **`F12`:** *Zen Mode* para despejar paneles laterales.
 
 ---
 
-### 3. Ejecutar `zero-cube-cad`
-```bash
-cargo run
-```
+## Estructura del proyecto
 
-`zero-cube-cad` detecta automáticamente `bin/zc-server` o `../zero-cube-core/target/release/zc-server`.  
-Si tienes el binario en otra ruta, puedes indicarlo con:
-```bash
-ZEROCUBE_CORE_BIN=/ruta/a/zc-server cargo run
+```text
+zero-cube-cad/
+├── CORE_LOCK.toml        # Versión y checksum del binario de zero-cube-core
+├── docs/BUILDING.md      # Guía de compilación y pruebas (Linux / Windows)
+└── src/
+    ├── backend.rs        # trait CoreBackend + cliente Sidecar IPC
+    ├── camera.rs         # Cámara orbital Z-up y proyección de ejes
+    ├── commands.rs       # Catálogo de comandos y Command Palette (Ctrl+K)
+    ├── icons.rs          # Iconos vectoriales isométricos y ViewCube 3D
+    ├── protocol.rs       # Contrato de mensajes compartido con zc-protocol
+    ├── theme.rs          # Tokens de tema Slate Dark / Light
+    ├── ui.rs             # Ribbon, Model Browser, Properties, Pie Menu, Timeline
+    ├── viewport.rs       # Pipeline wgpu (mallas, aristas, grilla)
+    └── main.rs           # Loop principal y manejo de entrada
 ```
 
 ---
 
-### 4. Qué verificar en esta primera prueba (F01–F05)
-1. **Conexión IPC activa:** abajo a la izquierda debe aparecer `Core v0.1.0 (proto 0.1) | IPC: X.XX ms | Tris: 12`.
-2. **Geometría paramétrica en vivo:** arrastra `Width (X)`, `Height (Y)` o `Depth (Z)` en el panel izquierdo (`Properties — Box1`) y verifica que el cubo B-Rep se actualiza en tiempo real.
-3. **Navegación 3D:**
-   - **Órbita:** arrastrar con clic izquierdo o botón medio.
-   - **Paneo:** `Shift` + arrastrar.
-   - **Zoom:** rueda del ratón.
-   - **Vistas rápidas:** botones `ISO`, `TOP`, `FRT`, `RGT` arriba a la derecha.
-   - **Modo Zen:** tecla `F12` (oculta paneles laterales).
+## Primeros pasos y descargas
 
-### 5. Prueba directa del Sidecar IPC por consola (opcional)
-```bash
-echo '{"id":1,"command":{"type":"ping"}}' | ./bin/zc-server
-```
-Debe responder un JSON con `"kind":"pong"` y `"protocol_version":"0.1"`.
+- **Builds diarios (*Pre-release*):** disponibles en la pestaña [**Releases**](https://github.com/zero-manifold/zero-cube-cad/releases) (paquete portátil para Windows con `zc-server.exe` incluido y binario Linux).
+- **Compilar y probar en local:** consulta [**docs/BUILDING.md**](docs/BUILDING.md).
+
+---
+
+## Licencia
+
+Distribuido bajo **GNU General Public License v3.0** ([`LICENSE`](LICENSE)).
