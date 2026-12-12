@@ -2,6 +2,7 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use glam::Vec3;
+use serde::{Deserialize, Serialize};
 
 use crate::camera::OrbitCamera;
 use crate::commands::AppCommand;
@@ -46,7 +47,7 @@ impl WorkspaceKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MaterialKind {
     Aluminum6061,
     PlaMatte,
@@ -63,7 +64,7 @@ impl MaterialKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PrimitiveKind {
     Box,
     Cylinder,
@@ -108,6 +109,9 @@ pub struct UiState {
     pub top_radius: f64,
     pub segments: u32,
     pub rings: u32,
+    pub project_path: String,
+    pub can_undo: bool,
+    pub can_redo: bool,
 }
 
 impl Default for UiState {
@@ -127,6 +131,9 @@ impl Default for UiState {
             top_radius: 4.0,
             segments: 32,
             rings: 16,
+            project_path: "Part1.zcc".to_string(),
+            can_undo: false,
+            can_redo: false,
         }
     }
 }
@@ -134,6 +141,10 @@ impl Default for UiState {
 pub struct UiActions {
     pub rebuild_active: bool,
     pub theme_changed: bool,
+    pub undo_requested: bool,
+    pub redo_requested: bool,
+    pub save_requested: bool,
+    pub load_requested: bool,
 }
 
 pub fn draw_top_chrome(
@@ -160,6 +171,35 @@ pub fn draw_top_chrome(
                         .background_color(tokens.accent),
                 );
                 ui.strong("ZeroCubeCAD 0.1");
+                ui.separator();
+
+                if ui
+                    .add_enabled(state.can_undo, egui::Button::new("Undo"))
+                    .on_hover_text("Ctrl+Z")
+                    .clicked()
+                {
+                    actions.undo_requested = true;
+                }
+                if ui
+                    .add_enabled(state.can_redo, egui::Button::new("Redo"))
+                    .on_hover_text("Ctrl+Y")
+                    .clicked()
+                {
+                    actions.redo_requested = true;
+                }
+                ui.separator();
+
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.project_path)
+                        .desired_width(92.0)
+                        .hint_text("Part1.zcc"),
+                );
+                if ui.button("Save").on_hover_text("Ctrl+S (.zcc)").clicked() {
+                    actions.save_requested = true;
+                }
+                if ui.button("Open").on_hover_text("Ctrl+O (.zcc)").clicked() {
+                    actions.load_requested = true;
+                }
                 ui.separator();
 
                 egui::ComboBox::from_id_salt("material_combo")

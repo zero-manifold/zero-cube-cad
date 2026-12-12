@@ -19,6 +19,10 @@ pub enum AppCommand {
     CreateSphere,
     CreateCone,
     RebuildActive,
+    Undo,
+    Redo,
+    SaveProject,
+    OpenProject,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -119,6 +123,30 @@ pub const COMMANDS: &[CommandDef] = &[
         title: "Model: Rebuild Active",
         shortcut: "F5",
         category: "Model",
+    },
+    CommandDef {
+        id: AppCommand::Undo,
+        title: "Edit: Undo",
+        shortcut: "Ctrl+Z",
+        category: "Edit",
+    },
+    CommandDef {
+        id: AppCommand::Redo,
+        title: "Edit: Redo",
+        shortcut: "Ctrl+Y",
+        category: "Edit",
+    },
+    CommandDef {
+        id: AppCommand::SaveProject,
+        title: "File: Save .zcc",
+        shortcut: "Ctrl+S",
+        category: "File",
+    },
+    CommandDef {
+        id: AppCommand::OpenProject,
+        title: "File: Open .zcc",
+        shortcut: "Ctrl+O",
+        category: "File",
     },
 ];
 

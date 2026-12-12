@@ -19,6 +19,8 @@ Aplicación CAD paramétrica 3D de escritorio escrita en **Rust** (`eframe` + `w
 - **Productividad:**
   - **`Ctrl+K`:** *Command Palette* para buscar y ejecutar comandos por teclado.
   - **`Q` o clic derecho en viewport:** *Radial Pie Menu* contextual bajo el cursor.
+  - **`Ctrl+Z` / `Ctrl+Y`:** historial *Undo / Redo* en memoria.
+  - **`Ctrl+S` / `Ctrl+O`:** guardado y carga de proyectos `.zcc` (contenedor ZIP con JSON + metadata).
   - **`F12`:** *Zen Mode* para despejar paneles laterales.
 
 ---

@@ -5,6 +5,7 @@
 mod backend;
 mod camera;
 mod commands;
+mod document;
 mod icons;
 mod protocol;
 mod theme;
@@ -19,6 +20,7 @@ use eframe::egui_wgpu;
 use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::commands::{AppCommand, CommandPaletteState};
+use crate::document::{load_zcc, save_zcc, DocumentSnapshot, HistoryStack};
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
@@ -38,6 +40,8 @@ struct ZeroCubeApp {
     mesh: Option<Arc<MeshData>>,
     mesh_version: u64,
     last_error: Option<String>,
+    history: HistoryStack,
+    last_snapshot: DocumentSnapshot,
 }
 
 impl ZeroCubeApp {
@@ -75,6 +79,7 @@ impl ZeroCubeApp {
             }
         }
 
+        let last_snapshot = DocumentSnapshot::from_ui(&ui_state);
         let mut app = Self {
             backend,
             core_status,
@@ -86,9 +91,75 @@ impl ZeroCubeApp {
             mesh: None,
             mesh_version: 0,
             last_error: None,
+            history: HistoryStack::default(),
+            last_snapshot,
         };
         app.rebuild_active();
         app
+    }
+
+    fn commit_history(&mut self) {
+        let current = DocumentSnapshot::from_ui(&self.ui_state);
+        self.history.record(self.last_snapshot.clone(), &current);
+        self.last_snapshot = current;
+        self.sync_history_flags();
+    }
+
+    fn sync_history_flags(&mut self) {
+        self.ui_state.can_undo = self.history.can_undo();
+        self.ui_state.can_redo = self.history.can_redo();
+    }
+
+    fn undo(&mut self) {
+        let current = DocumentSnapshot::from_ui(&self.ui_state);
+        if let Some(prev) = self.history.undo(&current) {
+            prev.apply_to_ui(&mut self.ui_state);
+            self.last_snapshot = prev;
+            self.sync_history_flags();
+            self.rebuild_active();
+        }
+    }
+
+    fn redo(&mut self) {
+        let current = DocumentSnapshot::from_ui(&self.ui_state);
+        if let Some(next) = self.history.redo(&current) {
+            next.apply_to_ui(&mut self.ui_state);
+            self.last_snapshot = next;
+            self.sync_history_flags();
+            self.rebuild_active();
+        }
+    }
+
+    fn save_project(&mut self) {
+        let path_str = self.ui_state.project_path.trim();
+        let path = std::path::Path::new(if path_str.is_empty() {
+            "Part1.zcc"
+        } else {
+            path_str
+        });
+        let snap = DocumentSnapshot::from_ui(&self.ui_state);
+        match save_zcc(path, &snap) {
+            Ok(()) => self.last_error = None,
+            Err(err) => self.last_error = Some(err),
+        }
+    }
+
+    fn open_project(&mut self) {
+        let path_str = self.ui_state.project_path.trim();
+        let path = std::path::Path::new(if path_str.is_empty() {
+            "Part1.zcc"
+        } else {
+            path_str
+        });
+        match load_zcc(path) {
+            Ok((snap, _meta)) => {
+                snap.apply_to_ui(&mut self.ui_state);
+                self.commit_history();
+                self.rebuild_active();
+                self.last_error = None;
+            }
+            Err(err) => self.last_error = Some(err),
+        }
     }
 
     fn rebuild_active(&mut self) {
@@ -159,24 +230,32 @@ impl ZeroCubeApp {
             AppCommand::CreateBox => {
                 self.ui_state.primitive = PrimitiveKind::Box;
                 self.ui_state.show_properties = true;
+                self.commit_history();
                 self.rebuild_active();
             }
             AppCommand::CreateCylinder => {
                 self.ui_state.primitive = PrimitiveKind::Cylinder;
                 self.ui_state.show_properties = true;
+                self.commit_history();
                 self.rebuild_active();
             }
             AppCommand::CreateSphere => {
                 self.ui_state.primitive = PrimitiveKind::Sphere;
                 self.ui_state.show_properties = true;
+                self.commit_history();
                 self.rebuild_active();
             }
             AppCommand::CreateCone => {
                 self.ui_state.primitive = PrimitiveKind::Cone;
                 self.ui_state.show_properties = true;
+                self.commit_history();
                 self.rebuild_active();
             }
             AppCommand::RebuildActive => self.rebuild_active(),
+            AppCommand::Undo => self.undo(),
+            AppCommand::Redo => self.redo(),
+            AppCommand::SaveProject => self.save_project(),
+            AppCommand::OpenProject => self.open_project(),
         }
     }
 }
@@ -188,6 +267,21 @@ impl eframe::App for ZeroCubeApp {
         }
         if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::K)) {
             self.palette.toggle();
+        }
+        if ctx.input(|i| i.modifiers.ctrl && !i.modifiers.shift && i.key_pressed(egui::Key::Z)) {
+            self.undo();
+        }
+        if ctx.input(|i| {
+            (i.modifiers.ctrl && i.key_pressed(egui::Key::Y))
+                || (i.modifiers.ctrl && i.modifiers.shift && i.key_pressed(egui::Key::Z))
+        }) {
+            self.redo();
+        }
+        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S)) {
+            self.save_project();
+        }
+        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::O)) {
+            self.open_project();
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Q)) && !self.palette.open {
             self.pie_center = if self.pie_center.is_some() {
@@ -201,6 +295,10 @@ impl eframe::App for ZeroCubeApp {
         let mut actions = UiActions {
             rebuild_active: false,
             theme_changed: false,
+            undo_requested: false,
+            redo_requested: false,
+            save_requested: false,
+            load_requested: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -225,7 +323,20 @@ impl eframe::App for ZeroCubeApp {
         if actions.theme_changed {
             ThemeTokens::for_mode(self.ui_state.theme_mode).apply(ctx, self.ui_state.theme_mode);
         }
+        if actions.undo_requested {
+            self.undo();
+        }
+        if actions.redo_requested {
+            self.redo();
+        }
+        if actions.save_requested {
+            self.save_project();
+        }
+        if actions.load_requested {
+            self.open_project();
+        }
         if actions.rebuild_active {
+            self.commit_history();
             self.rebuild_active();
         }
 
