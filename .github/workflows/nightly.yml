@@ -77,18 +77,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target/release/zero-cube-cad.exe dist/
-          $coreUrl = "https://github.com/${{ github.repository_owner }}/zero-cube-core/releases/latest/download/zero-cube-core-windows-x86_64.zip"
-          try {
-            Invoke-WebRequest -Uri $coreUrl -OutFile core-win.zip -ErrorAction Stop
-            Expand-Archive -Path core-win.zip -DestinationPath dist -Force
-          } catch {
-            git clone --depth 1 --branch "${{ needs.check-changes.outputs.target_branch }}" "https://github.com/${{ github.repository_owner }}/zero-cube-core.git" _core_tmp 2>$null
-            if (-not (Test-Path _core_tmp)) {
-              git clone --depth 1 "https://github.com/${{ github.repository_owner }}/zero-cube-core.git" _core_tmp
-            }
-            cargo build --manifest-path _core_tmp/Cargo.toml --release -p zc-server
-            Copy-Item _core_tmp/target/release/zc-server.exe dist/
+          git clone --depth 1 --branch "${{ needs.check-changes.outputs.target_branch }}" "https://github.com/${{ github.repository_owner }}/zero-cube-core.git" _core_tmp 2>$null
+          if (-not (Test-Path _core_tmp)) {
+            git clone --depth 1 "https://github.com/${{ github.repository_owner }}/zero-cube-core.git" _core_tmp
           }
+          cargo build --manifest-path _core_tmp/Cargo.toml --release -p zc-server
+          Copy-Item _core_tmp/target/release/zc-server.exe dist/
           Compress-Archive -Path dist/* -DestinationPath ZeroCubeCAD-nightly-windows-x86_64.zip -Force
       - uses: actions/upload-artifact@v4
         with:
