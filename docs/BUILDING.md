@@ -10,15 +10,19 @@
   sudo apt update && sudo apt install -y build-essential pkg-config libxkbcommon-dev libwayland-dev
   ```
 
-### Opción A — Usando el binario precompilado de `zero-cube-core`
+### Opción A — Usando el binario precompilado de `zero-cube-core` (`CORE_LOCK.toml`)
 ```bash
 git clone https://github.com/zero-manifold/zero-cube-cad.git
 cd zero-cube-cad
 
-mkdir -p bin
-curl -fsSL https://github.com/zero-manifold/zero-cube-core/releases/latest/download/zero-cube-core-linux-x86_64.tar.gz \
-  | tar -xz -C bin
-chmod +x bin/zc-server
+# Linux / macOS:
+bash scripts/fetch-core.sh
+cargo run
+```
+
+En Windows (PowerShell), puedes descargar `zc-server.exe` desde `CORE_LOCK.toml` con:
+```powershell
+.\scripts\fetch-core.ps1
 cargo run
 ```
 

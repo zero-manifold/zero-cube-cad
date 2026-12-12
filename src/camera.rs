@@ -94,7 +94,7 @@ impl OrbitCamera {
         let sp = self.pitch.sin();
         let cy = self.yaw.cos();
         let sy = self.yaw.sin();
-        // Z-up CAD convention (Inventor / Blender).
+        // Z-up right-handed CAD convention.
         let offset = Vec3::new(cp * sy, -cp * cy, sp) * self.distance;
         self.target + offset
     }
