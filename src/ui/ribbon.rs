@@ -427,6 +427,9 @@ fn draw_ribbon_bar(
                             if ui.small_button("Field Lattice").clicked() {
                                 actions.apply_field_lattice = true;
                             }
+                            if ui.small_button("HLR 2D").clicked() {
+                                actions.project_hlr = true;
+                            }
                         });
                         if let Some(lbl) = &state.picked_label {
                             ui.label(RichText::new(lbl).small().color(tokens.accent_bright));
