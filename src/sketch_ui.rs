@@ -249,7 +249,7 @@ pub fn draw_sketch_hud_and_canvas(
 
     // Top-left Sketch Toolbar inside viewport (F37, F38, F40)
     egui::Area::new(egui::Id::new("sketch_workspace_hud"))
-        .fixed_pos(Pos2::new(rect.left() + 68.0, rect.top() + 10.0))
+        .fixed_pos(Pos2::new(rect.left() + 74.0, rect.top() + 10.0))
         .show(ctx, |ui| {
             egui::Frame::NONE
                 .fill(tokens.bg_panel.gamma_multiply(0.95))
