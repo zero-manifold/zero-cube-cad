@@ -6,6 +6,7 @@ mod backend;
 mod camera;
 mod commands;
 mod document;
+mod drawing;
 mod feature_ghost;
 mod feature_op;
 mod icons;
@@ -27,6 +28,7 @@ use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::commands::{AppCommand, CommandPaletteState};
 use crate::document::{load_zcc, save_zcc, DocumentSnapshot, HistoryStack};
+use crate::drawing::{draw_drawing_workspace, DrawingState};
 use crate::feature_op::{
     draw_feature_gizmo, draw_feature_property_panel, FeatureOpKind, FeatureOpState,
     FeaturePanelAction,
@@ -57,6 +59,7 @@ struct ZeroCubeApp {
     last_snapshot: DocumentSnapshot,
     sketch: SketchState,
     feature_op: FeatureOpState,
+    drawing: DrawingState,
 }
 
 impl ZeroCubeApp {
@@ -110,6 +113,7 @@ impl ZeroCubeApp {
             last_snapshot,
             sketch: SketchState::default(),
             feature_op: FeatureOpState::default(),
+            drawing: DrawingState::default(),
         };
         app.rebuild_active();
         app
@@ -680,111 +684,161 @@ impl eframe::App for ZeroCubeApp {
 
         let mut pending_cmd = self.palette.draw(ctx);
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
-            .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                let gizmo_busy =
-                    draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
-                let response = ui.interact(
-                    rect,
-                    ui.id().with("viewport_drag"),
-                    egui::Sense::click_and_drag(),
+        if self.ui_state.workspace == WorkspaceKind::Drawing {
+            let draw_acts = draw_drawing_workspace(ctx, &mut self.drawing, &tokens);
+            if draw_acts.refresh_hlr {
+                self.drawing.rebuild_basic_dimensions(
+                    self.ui_state.width,
+                    self.ui_state.height,
+                    self.ui_state.depth,
                 );
-
-                if response.secondary_clicked() {
-                    self.pie_center = response.interact_pointer_pos();
-                }
-                if !gizmo_busy
-                    && self.ui_state.workspace != WorkspaceKind::Sketch
-                    && response.clicked()
-                {
-                    if let (Some(pos), Some(active_mesh)) =
-                        (response.interact_pointer_pos(), self.mesh.as_ref())
-                    {
-                        match picking::pick_mesh_entity(&self.camera, rect, pos, active_mesh) {
-                            Some(picking::PickedEntity::Edge { index, .. }) => {
-                                self.ui_state.selected_edge_index = Some(index);
-                                self.ui_state.picked_label = Some(format!("Edge #{index}"));
-                            }
-                            Some(picking::PickedEntity::Face { index, .. }) => {
-                                self.ui_state.picked_label = Some(format!("Face #{index}"));
-                            }
-                            None => {
-                                self.ui_state.picked_label = None;
+                if let Some(ref mut backend) = self.backend {
+                    for view in &mut self.drawing.views {
+                        if let Ok(reply) = backend.execute(Command::ProjectHlrBox {
+                            width: self.ui_state.width,
+                            height: self.ui_state.height,
+                            depth: self.ui_state.depth,
+                            view: view.kind.ipc_name().to_string(),
+                        }) {
+                            if let CorePayload::HlrProjection {
+                                visible, hidden, ..
+                            } = reply.payload
+                            {
+                                view.visible = visible;
+                                view.hidden = hidden;
                             }
                         }
                     }
+                    self.drawing.status_note = Some("HLR actualizado".to_string());
+                } else {
+                    self.drawing.status_note = Some("Core offline".to_string());
                 }
-
-                if !gizmo_busy
-                    && (response.dragged_by(egui::PointerButton::Middle)
-                        || response.dragged_by(egui::PointerButton::Primary))
-                {
-                    let delta = response.drag_delta();
-                    if ui.input(|i| i.modifiers.shift) {
-                        self.camera.pan(delta.x, delta.y);
-                    } else {
-                        self.camera.orbit(-delta.x * 0.008, delta.y * 0.008);
+            }
+            if draw_acts.export_svg {
+                let svg = self.drawing.to_svg();
+                match std::fs::write("drawing_sheet.svg", svg) {
+                    Ok(()) => {
+                        self.drawing.status_note = Some("Guardado drawing_sheet.svg".to_string())
                     }
+                    Err(err) => self.last_error = Some(format!("SVG export failed: {err}")),
                 }
-
-                let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-                if scroll.abs() > 0.0 && response.hovered() {
-                    self.camera.zoom(1.0 - (scroll * 0.0015).clamp(-0.3, 0.3));
+            }
+            if draw_acts.export_pdf {
+                let pdf = self.drawing.to_pdf();
+                match std::fs::write("drawing_sheet.pdf", pdf) {
+                    Ok(()) => {
+                        self.drawing.status_note = Some("Guardado drawing_sheet.pdf".to_string())
+                    }
+                    Err(err) => self.last_error = Some(format!("PDF export failed: {err}")),
                 }
+            }
+        } else {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
+                .show(ctx, |ui| {
+                    let rect = ui.max_rect();
+                    let gizmo_busy =
+                        draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
+                    let response = ui.interact(
+                        rect,
+                        ui.id().with("viewport_drag"),
+                        egui::Sense::click_and_drag(),
+                    );
 
-                let mesh = self
-                    .mesh
-                    .as_ref()
-                    .map(|m| (self.mesh_version, Arc::clone(m)));
-                let ghost = self
-                    .feature_op
-                    .ghost_mesh
-                    .as_ref()
-                    .map(|g| (self.feature_op.ghost_version, Arc::clone(g)));
-                let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
-                let cb = egui_wgpu::Callback::new_paint_callback(
-                    rect,
-                    ViewportCallback {
-                        camera: self.camera,
-                        aspect,
-                        material_color: self.ui_state.material.viewport_color(),
-                        mesh,
-                        ghost,
-                    },
-                );
-                ui.painter().add(cb);
+                    if response.secondary_clicked() {
+                        self.pie_center = response.interact_pointer_pos();
+                    }
+                    if !gizmo_busy
+                        && self.ui_state.workspace != WorkspaceKind::Sketch
+                        && response.clicked()
+                    {
+                        if let (Some(pos), Some(active_mesh)) =
+                            (response.interact_pointer_pos(), self.mesh.as_ref())
+                        {
+                            match picking::pick_mesh_entity(&self.camera, rect, pos, active_mesh) {
+                                Some(picking::PickedEntity::Edge { index, .. }) => {
+                                    self.ui_state.selected_edge_index = Some(index);
+                                    self.ui_state.picked_label = Some(format!("Edge #{index}"));
+                                }
+                                Some(picking::PickedEntity::Face { index, .. }) => {
+                                    self.ui_state.picked_label = Some(format!("Face #{index}"));
+                                }
+                                None => {
+                                    self.ui_state.picked_label = None;
+                                }
+                            }
+                        }
+                    }
 
-                let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
-                draw_t_toolbar(ctx, rect, &mut self.ui_state, tokens, &mut actions);
-                if actions.rebuild_active {
-                    self.commit_history();
-                    self.rebuild_active();
-                }
-                if self.ui_state.workspace == WorkspaceKind::Sketch
-                    && draw_sketch_hud_and_canvas(
+                    if !gizmo_busy
+                        && (response.dragged_by(egui::PointerButton::Middle)
+                            || response.dragged_by(egui::PointerButton::Primary))
+                    {
+                        let delta = response.drag_delta();
+                        if ui.input(|i| i.modifiers.shift) {
+                            self.camera.pan(delta.x, delta.y);
+                        } else {
+                            self.camera.orbit(-delta.x * 0.008, delta.y * 0.008);
+                        }
+                    }
+
+                    let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+                    if scroll.abs() > 0.0 && response.hovered() {
+                        self.camera.zoom(1.0 - (scroll * 0.0015).clamp(-0.3, 0.3));
+                    }
+
+                    let mesh = self
+                        .mesh
+                        .as_ref()
+                        .map(|m| (self.mesh_version, Arc::clone(m)));
+                    let ghost = self
+                        .feature_op
+                        .ghost_mesh
+                        .as_ref()
+                        .map(|g| (self.feature_op.ghost_version, Arc::clone(g)));
+                    let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
+                    let cb = egui_wgpu::Callback::new_paint_callback(
+                        rect,
+                        ViewportCallback {
+                            camera: self.camera,
+                            aspect,
+                            material_color: self.ui_state.material.viewport_color(),
+                            mesh,
+                            ghost,
+                        },
+                    );
+                    ui.painter().add(cb);
+
+                    let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
+                    draw_t_toolbar(ctx, rect, &mut self.ui_state, tokens, &mut actions);
+                    if actions.rebuild_active {
+                        self.commit_history();
+                        self.rebuild_active();
+                    }
+                    if self.ui_state.workspace == WorkspaceKind::Sketch
+                        && draw_sketch_hud_and_canvas(
+                            ctx,
+                            rect,
+                            &mut self.sketch,
+                            &mut self.camera,
+                            tokens,
+                        )
+                    {
+                        self.ui_state.workspace = WorkspaceKind::Model3D;
+                    }
+                    if let Some(cmd) = draw_viewport_overlays(
                         ctx,
                         rect,
-                        &mut self.sketch,
                         &mut self.camera,
-                        tokens,
-                    )
-                {
-                    self.ui_state.workspace = WorkspaceKind::Model3D;
-                }
-                if let Some(cmd) = draw_viewport_overlays(
-                    ctx,
-                    rect,
-                    &mut self.camera,
-                    self.ui_state.show_viewcube,
-                    &self.core_status,
-                    self.last_ipc_ms,
-                    tri_count,
-                ) {
-                    pending_cmd = Some(cmd);
-                }
-            });
+                        self.ui_state.show_viewcube,
+                        &self.core_status,
+                        self.last_ipc_ms,
+                        tri_count,
+                    ) {
+                        pending_cmd = Some(cmd);
+                    }
+                });
+        }
 
         if let Some(center) = self.pie_center {
             let (pie_cmd, close) =
