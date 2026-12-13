@@ -153,6 +153,12 @@ pub enum Command {
         depth: f64,
         view: String,
     },
+    CheckPrintabilityBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+        min_wall_mm: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -200,6 +206,13 @@ pub enum CorePayload {
         view: String,
         visible: Vec<[f64; 4]>,
         hidden: Vec<[f64; 4]>,
+    },
+    Printability {
+        printable: bool,
+        watertight: bool,
+        min_dim_mm: f64,
+        overhang_faces: usize,
+        warnings: Vec<String>,
     },
 }
 

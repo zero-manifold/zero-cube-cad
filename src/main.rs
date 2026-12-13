@@ -394,6 +394,7 @@ impl eframe::App for ZeroCubeApp {
             export_3mf: false,
             apply_field_lattice: false,
             project_hlr: false,
+            check_printability: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -611,6 +612,13 @@ impl eframe::App for ZeroCubeApp {
                 depth: self.ui_state.depth,
                 view: "iso".to_string(),
             })
+        } else if actions.check_printability {
+            Some(Command::CheckPrintabilityBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                min_wall_mm: 0.8,
+            })
         } else {
             None
         };
@@ -657,6 +665,22 @@ impl eframe::App for ZeroCubeApp {
                                 visible.len(),
                                 hidden.len()
                             ));
+                            self.last_error = None;
+                        } else if let CorePayload::Printability {
+                            printable,
+                            min_dim_mm,
+                            warnings,
+                            ..
+                        } = reply.payload
+                        {
+                            self.ui_state.picked_label = Some(if printable {
+                                format!("DFM: OK ({min_dim_mm:.1} mm)")
+                            } else {
+                                format!(
+                                    "DFM: {}",
+                                    warnings.first().map(String::as_str).unwrap_or("Warn")
+                                )
+                            });
                             self.last_error = None;
                         }
                     }
