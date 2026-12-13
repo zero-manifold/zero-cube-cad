@@ -1,3 +1,3 @@
-core_version = "v0.1.0"
-protocol_version = "0.1"
-linux_x86_64_sha256 = "6438ead5ea021b0432c26bba21b722df84db47aab8aaa4e668b3964655b6055e"
+core_version = "v0.2.0"
+protocol_version = "0.2"
+linux_x86_64_sha256 = "pending-v0.2.0-release-ci"
