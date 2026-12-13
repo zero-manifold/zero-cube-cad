@@ -277,6 +277,23 @@ impl ZeroCubeApp {
             AppCommand::Redo => self.redo(),
             AppCommand::SaveProject => self.save_project(),
             AppCommand::OpenProject => self.open_project(),
+            AppCommand::RollLeft15 => self.camera.roll_by(-15.0_f32.to_radians()),
+            AppCommand::RollRight15 => self.camera.roll_by(15.0_f32.to_radians()),
+            AppCommand::SketchLine => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Line;
+            }
+            AppCommand::SketchRect => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Rectangle;
+            }
+            AppCommand::SketchCircle => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Circle;
+            }
+            AppCommand::SketchArc => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Arc;
+            }
+            AppCommand::ExitSketch => {
+                self.ui_state.workspace = WorkspaceKind::Model3D;
+            }
         }
     }
 }
@@ -308,6 +325,24 @@ impl eframe::App for ZeroCubeApp {
             self.ui_state.show_preferences = !self.ui_state.show_preferences;
         }
         if !ctx.wants_keyboard_input() {
+            ctx.input(|i| {
+                if i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft) {
+                    let deg = if i.modifiers.shift {
+                        -90.0_f32
+                    } else {
+                        -15.0_f32
+                    };
+                    self.camera.roll_by(deg.to_radians());
+                }
+                if i.modifiers.alt && i.key_pressed(egui::Key::ArrowRight) {
+                    let deg = if i.modifiers.shift {
+                        90.0_f32
+                    } else {
+                        15.0_f32
+                    };
+                    self.camera.roll_by(deg.to_radians());
+                }
+            });
             if ctx.input(|i| i.key_pressed(egui::Key::T)) {
                 self.ui_state.show_t_toolbar = !self.ui_state.show_t_toolbar;
             }
@@ -508,6 +543,7 @@ impl eframe::App for ZeroCubeApp {
                     ViewportCallback {
                         camera: self.camera,
                         aspect,
+                        material_color: self.ui_state.material.viewport_color(),
                         mesh,
                         ghost,
                     },
@@ -545,7 +581,8 @@ impl eframe::App for ZeroCubeApp {
             });
 
         if let Some(center) = self.pie_center {
-            let (pie_cmd, close) = draw_radial_pie_menu(ctx, center, tokens);
+            let (pie_cmd, close) =
+                draw_radial_pie_menu(ctx, center, self.ui_state.workspace, tokens);
             if let Some(cmd) = pie_cmd {
                 pending_cmd = Some(cmd);
             }

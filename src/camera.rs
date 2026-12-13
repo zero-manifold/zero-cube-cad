@@ -1,6 +1,6 @@
 //! Orbital 3D CAD camera with smooth view presets (ISO, Top, Front, Right).
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec3};
 
 #[derive(Debug, Clone, Copy)]
 pub struct OrbitCamera {
@@ -8,6 +8,7 @@ pub struct OrbitCamera {
     pub distance: f32,
     pub yaw: f32,
     pub pitch: f32,
+    pub roll: f32,
     pub fov_y_radians: f32,
 }
 
@@ -24,6 +25,7 @@ impl OrbitCamera {
             distance: 45.0,
             yaw: std::f32::consts::FRAC_PI_4,
             pitch: 0.55,
+            roll: 0.0,
             fov_y_radians: 42.0_f32.to_radians(),
         }
     }
@@ -31,31 +33,41 @@ impl OrbitCamera {
     pub fn set_top(&mut self) {
         self.yaw = 0.0;
         self.pitch = 1.54;
+        self.roll = 0.0;
     }
 
     pub fn set_front(&mut self) {
         self.yaw = 0.0;
         self.pitch = 0.0;
+        self.roll = 0.0;
     }
 
     pub fn set_right(&mut self) {
         self.yaw = std::f32::consts::FRAC_PI_2;
         self.pitch = 0.0;
+        self.roll = 0.0;
     }
 
     pub fn set_back(&mut self) {
         self.yaw = std::f32::consts::PI;
         self.pitch = 0.0;
+        self.roll = 0.0;
     }
 
     pub fn set_left(&mut self) {
         self.yaw = -std::f32::consts::FRAC_PI_2;
         self.pitch = 0.0;
+        self.roll = 0.0;
     }
 
     pub fn set_iso(&mut self) {
         self.yaw = std::f32::consts::FRAC_PI_4;
         self.pitch = 0.55;
+        self.roll = 0.0;
+    }
+
+    pub fn roll_by(&mut self, delta_radians: f32) {
+        self.roll = (self.roll + delta_radians).rem_euclid(std::f32::consts::TAU);
     }
 
     pub fn reset(&mut self) {
@@ -100,7 +112,14 @@ impl OrbitCamera {
     }
 
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
-        let view = Mat4::look_at_rh(self.eye(), self.target, Vec3::Z);
+        let eye = self.eye();
+        let forward = (self.target - eye).normalize_or_zero();
+        let up = if self.roll.abs() > 1e-5 {
+            Quat::from_axis_angle(forward, self.roll) * Vec3::Z
+        } else {
+            Vec3::Z
+        };
+        let view = Mat4::look_at_rh(eye, self.target, up);
         let proj = Mat4::perspective_rh(self.fov_y_radians, aspect.max(0.01), 0.1, 5000.0);
         proj * view
     }

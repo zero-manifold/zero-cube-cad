@@ -83,6 +83,15 @@ impl MaterialKind {
             Self::Steel1045 => "Steel 1045",
         }
     }
+
+    /// Viewport `[r, g, b, specular_strength]` material shading parameters (`F57`).
+    pub fn viewport_color(self) -> [f32; 4] {
+        match self {
+            Self::Aluminum6061 => [0.76, 0.80, 0.85, 0.45],
+            Self::PlaMatte => [0.22, 0.68, 0.92, 0.08],
+            Self::Steel1045 => [0.50, 0.53, 0.58, 0.65],
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
