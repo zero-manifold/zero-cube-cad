@@ -129,6 +129,13 @@ pub enum Command {
     ImportStep {
         step_text: String,
     },
+    ExportMesh {
+        name: String,
+        width: f64,
+        height: f64,
+        depth: f64,
+        format: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -165,6 +172,12 @@ pub enum CorePayload {
     },
     StepText {
         step_text: String,
+    },
+    ExportedMesh {
+        format: String,
+        content: String,
+        watertight: bool,
+        slivers_removed: usize,
     },
 }
 

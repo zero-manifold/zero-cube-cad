@@ -235,4 +235,6 @@ pub struct UiActions {
     pub apply_pattern: bool,
     pub export_step: bool,
     pub import_step: bool,
+    pub export_stl: bool,
+    pub export_3mf: bool,
 }

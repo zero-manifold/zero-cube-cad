@@ -382,6 +382,8 @@ impl eframe::App for ZeroCubeApp {
             apply_pattern: false,
             export_step: false,
             import_step: false,
+            export_stl: false,
+            export_3mf: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -565,6 +567,15 @@ impl eframe::App for ZeroCubeApp {
                     None
                 }
             }
+        } else if actions.export_stl || actions.export_3mf {
+            let fmt = if actions.export_3mf { "3mf" } else { "stl" };
+            Some(Command::ExportMesh {
+                name: self.ui_state.primitive.node_name().to_string(),
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                format: fmt.to_string(),
+            })
         } else {
             None
         };
@@ -580,6 +591,23 @@ impl eframe::App for ZeroCubeApp {
                         } else if let CorePayload::StepText { step_text } = reply.payload {
                             if let Err(err) = std::fs::write("export.step", step_text) {
                                 self.last_error = Some(format!("write export.step failed: {err}"));
+                            } else {
+                                self.last_error = None;
+                            }
+                        } else if let CorePayload::ExportedMesh {
+                            format,
+                            content,
+                            watertight: _,
+                            slivers_removed: _,
+                        } = reply.payload
+                        {
+                            let path = if format == "3mf" {
+                                "export.3mf"
+                            } else {
+                                "export.stl"
+                            };
+                            if let Err(err) = std::fs::write(path, content) {
+                                self.last_error = Some(format!("write {path} failed: {err}"));
                             } else {
                                 self.last_error = None;
                             }
