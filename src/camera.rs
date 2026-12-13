@@ -104,4 +104,24 @@ impl OrbitCamera {
         let proj = Mat4::perspective_rh(self.fov_y_radians, aspect.max(0.01), 0.1, 5000.0);
         proj * view
     }
+
+    /// Projects a 3D world point into 2D screen coordinates inside `rect`.
+    pub fn project_world(
+        &self,
+        world: Vec3,
+        rect: eframe::egui::Rect,
+    ) -> Option<eframe::egui::Pos2> {
+        let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
+        let clip = self.view_proj(aspect) * world.extend(1.0);
+        if clip.w <= 1e-4 {
+            return None;
+        }
+        let ndc = clip.truncate() / clip.w;
+        if ndc.z < -1.0 || ndc.z > 1.5 {
+            return None;
+        }
+        let x = rect.left() + (ndc.x * 0.5 + 0.5) * rect.width();
+        let y = rect.top() + (0.5 - ndc.y * 0.5) * rect.height();
+        Some(eframe::egui::pos2(x, y))
+    }
 }
