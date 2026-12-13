@@ -75,6 +75,65 @@ pub fn draw_model_browser(
                         state.active_entity_id = Some(1);
                         actions.rebuild_active = true;
                     }
+                    ui.separator();
+                    let tl_len = state.timeline.features.len();
+                    let mut supp_id = None;
+                    let mut rollback_to = None;
+                    for idx in 0..tl_len {
+                        if idx == state.timeline.rollback_index {
+                            ui.label(
+                                RichText::new("-- End of Part (Rollback) --")
+                                    .small()
+                                    .color(Color32::from_rgb(248, 113, 113)),
+                            );
+                        }
+                        let status = state.timeline.status_of(idx);
+                        let f = &state.timeline.features[idx];
+                        if !matches(&f.name) {
+                            continue;
+                        }
+                        let label_txt = match status {
+                            crate::timeline::FeatureStatus::Active => RichText::new(&f.name),
+                            crate::timeline::FeatureStatus::Suppressed => {
+                                RichText::new(format!("{} (Suppressed)", f.name))
+                                    .strikethrough()
+                                    .color(tokens.text_dim)
+                            }
+                            crate::timeline::FeatureStatus::RolledBack => {
+                                RichText::new(format!("{} (Rolled back)", f.name))
+                                    .color(tokens.text_dim)
+                            }
+                        };
+                        ui.horizontal(|ui| {
+                            let sel = state.timeline.selected_id == Some(f.id);
+                            if ui.selectable_label(sel, label_txt).clicked() {
+                                state.timeline.selected_id = Some(f.id);
+                                state.show_properties = true;
+                            }
+                            if ui
+                                .small_button("S")
+                                .on_hover_text("Toggle suppress")
+                                .clicked()
+                            {
+                                supp_id = Some(f.id);
+                            }
+                            if ui
+                                .small_button("<-")
+                                .on_hover_text("Roll back here")
+                                .clicked()
+                            {
+                                rollback_to = Some(idx + 1);
+                            }
+                        });
+                    }
+                    if let Some(id) = supp_id {
+                        state.timeline.toggle_suppress(id);
+                        actions.timeline_changed = true;
+                    }
+                    if let Some(idx) = rollback_to {
+                        state.timeline.set_rollback(idx);
+                        actions.timeline_changed = true;
+                    }
                     ui.label(
                         RichText::new("x End of Part").color(Color32::from_rgb(248, 113, 113)),
                     );
