@@ -9,6 +9,7 @@ mod document;
 mod feature_ghost;
 mod feature_op;
 mod icons;
+mod picking;
 mod preferences;
 mod protocol;
 mod sketch_ui;
@@ -375,6 +376,7 @@ impl eframe::App for ZeroCubeApp {
             open_revolve: false,
             delete_entity: false,
             timeline_changed: false,
+            apply_chamfer: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -397,17 +399,26 @@ impl eframe::App for ZeroCubeApp {
             match draw_feature_property_panel(ctx, &mut self.feature_op, tokens) {
                 FeaturePanelAction::Confirm => {
                     if let Some(op) = &self.feature_op.active {
-                        match op.kind {
+                        let hw = (self.ui_state.width * 0.5).max(1.0);
+                        let hh = (self.ui_state.height * 0.5).max(1.0);
+                        let profile = vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+                        let ipc_cmd = match op.kind {
                             FeatureOpKind::Extrude => {
+                                let dist = op.distance.abs().max(0.1);
                                 self.ui_state.primitive = PrimitiveKind::Box;
-                                self.ui_state.depth = op.distance.abs().max(0.1);
+                                self.ui_state.depth = dist;
                                 self.ui_state.timeline.add_feature(
                                     "Extrude",
                                     crate::timeline::TimelineFeatureKind::Extrude {
-                                        distance: op.distance.abs().max(0.1),
+                                        distance: dist,
                                         symmetric: false,
                                     },
                                 );
+                                Command::ExtrudeProfile {
+                                    points: profile,
+                                    distance: dist,
+                                    symmetric: false,
+                                }
                             }
                             FeatureOpKind::Revolve => {
                                 self.ui_state.primitive = PrimitiveKind::Cylinder;
@@ -417,13 +428,32 @@ impl eframe::App for ZeroCubeApp {
                                         angle_deg: 360.0,
                                     },
                                 );
+                                let rev_prof =
+                                    vec![[4.0, -hh], [4.0 + hw, -hh], [4.0 + hw, hh], [4.0, hh]];
+                                Command::RevolveProfile {
+                                    points: rev_prof,
+                                    axis: "y".to_string(),
+                                    angle_radians: std::f64::consts::TAU,
+                                    segments: self.ui_state.segments,
+                                }
+                            }
+                        };
+                        self.ui_state.active_entity_id = Some(1);
+                        self.feature_op.close();
+                        self.commit_history();
+                        if let Some(ref mut backend) = self.backend {
+                            if let Ok(reply) = backend.execute(ipc_cmd) {
+                                self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
+                                if let CorePayload::Mesh(m) = reply.payload {
+                                    self.mesh = Some(Arc::new(m));
+                                    self.mesh_version += 1;
+                                    self.last_error = None;
+                                }
                             }
                         }
-                        self.ui_state.active_entity_id = Some(1);
+                    } else {
+                        self.feature_op.close();
                     }
-                    self.feature_op.close();
-                    self.commit_history();
-                    self.rebuild_active();
                 }
                 FeaturePanelAction::Cancel => {
                     self.feature_op.close();
@@ -472,6 +502,30 @@ impl eframe::App for ZeroCubeApp {
                 self.mesh = None;
             }
         }
+        if actions.apply_chamfer {
+            let edge_idx = self.ui_state.selected_edge_index.unwrap_or(0) % 12;
+            let cmd = Command::ChamferBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                edge_indices: vec![edge_idx],
+                distance: self.ui_state.chamfer_distance,
+                angle_deg: self.ui_state.chamfer_angle,
+            };
+            if let Some(ref mut backend) = self.backend {
+                match backend.execute(cmd) {
+                    Ok(reply) => {
+                        self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
+                        if let CorePayload::Mesh(m) = reply.payload {
+                            self.mesh = Some(Arc::new(m));
+                            self.mesh_version += 1;
+                            self.last_error = None;
+                        }
+                    }
+                    Err(err) => self.last_error = Some(err.to_string()),
+                }
+            }
+        }
         if actions.open_extrude {
             let id = self.ui_state.active_entity_id.unwrap_or(1);
             self.ui_state.active_entity_id = Some(id);
@@ -510,6 +564,27 @@ impl eframe::App for ZeroCubeApp {
 
                 if response.secondary_clicked() {
                     self.pie_center = response.interact_pointer_pos();
+                }
+                if !gizmo_busy
+                    && self.ui_state.workspace != WorkspaceKind::Sketch
+                    && response.clicked()
+                {
+                    if let (Some(pos), Some(active_mesh)) =
+                        (response.interact_pointer_pos(), self.mesh.as_ref())
+                    {
+                        match picking::pick_mesh_entity(&self.camera, rect, pos, active_mesh) {
+                            Some(picking::PickedEntity::Edge { index, .. }) => {
+                                self.ui_state.selected_edge_index = Some(index);
+                                self.ui_state.picked_label = Some(format!("Edge #{index}"));
+                            }
+                            Some(picking::PickedEntity::Face { index, .. }) => {
+                                self.ui_state.picked_label = Some(format!("Face #{index}"));
+                            }
+                            None => {
+                                self.ui_state.picked_label = None;
+                            }
+                        }
+                    }
                 }
 
                 if !gizmo_busy

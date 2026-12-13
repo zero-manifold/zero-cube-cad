@@ -158,6 +158,10 @@ pub struct UiState {
     pub active_entity_id: Option<u64>,
     pub feature_op_open: bool,
     pub timeline: TimelineState,
+    pub picked_label: Option<String>,
+    pub selected_edge_index: Option<usize>,
+    pub chamfer_distance: f64,
+    pub chamfer_angle: f64,
 }
 
 impl Default for UiState {
@@ -196,6 +200,10 @@ impl Default for UiState {
             active_entity_id: Some(1),
             feature_op_open: false,
             timeline: TimelineState::default(),
+            picked_label: None,
+            selected_edge_index: None,
+            chamfer_distance: 2.0,
+            chamfer_angle: 45.0,
         }
     }
 }
@@ -211,4 +219,5 @@ pub struct UiActions {
     pub open_revolve: bool,
     pub delete_entity: bool,
     pub timeline_changed: bool,
+    pub apply_chamfer: bool,
 }
