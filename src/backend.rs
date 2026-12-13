@@ -140,6 +140,6 @@ mod tests {
 
     #[test]
     fn protocol_version_constant_matches() {
-        assert_eq!(PROTOCOL_VERSION, "0.1");
+        assert_eq!(PROTOCOL_VERSION, "0.2");
     }
 }

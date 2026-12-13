@@ -3,7 +3,31 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-pub const PROTOCOL_VERSION: &str = "0.1";
+pub const PROTOCOL_VERSION: &str = "0.2";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SketchConstraintSpec {
+    FixedPoint { point: usize, x: f64, y: f64 },
+    Horizontal { line: usize },
+    Vertical { line: usize },
+    Distance { p1: usize, p2: usize, value: f64 },
+    EqualLength { l1: usize, l2: usize },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BooleanOpKind {
+    Union,
+    Cut,
+    Intersect,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct BoxOperand {
+    pub origin: [f64; 3],
+    pub size: [f64; 3],
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Request {
@@ -36,6 +60,29 @@ pub enum Command {
         height: f64,
         segments: u32,
     },
+    ExtrudeProfile {
+        points: Vec<[f64; 2]>,
+        distance: f64,
+        symmetric: bool,
+    },
+    RevolveProfile {
+        points: Vec<[f64; 2]>,
+        axis: String,
+        angle_radians: f64,
+        segments: u32,
+    },
+    SolveSketch {
+        points: Vec<[f64; 2]>,
+        lines: Vec<[usize; 2]>,
+        constraints: Vec<SketchConstraintSpec>,
+        max_iters: u32,
+        tol: f64,
+    },
+    BooleanBoxes {
+        op: BooleanOpKind,
+        a: BoxOperand,
+        b: BoxOperand,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -59,6 +106,17 @@ pub enum CorePayload {
         core_version: String,
     },
     Mesh(MeshData),
+    SketchSolved {
+        points: Vec<[f64; 2]>,
+        dof: usize,
+        converged: bool,
+        max_residual: f64,
+    },
+    BooleanMesh {
+        mesh: Option<MeshData>,
+        contact_points: usize,
+        contact_segments: usize,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
