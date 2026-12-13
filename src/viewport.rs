@@ -14,6 +14,7 @@ const SHADER_WGSL: &str = r#"
 struct Uniforms {
     view_proj: mat4x4<f32>,
     eye_pos: vec4<f32>,
+    ghost_color: vec4<f32>,
 };
 
 @group(0) @binding(0)
@@ -53,6 +54,14 @@ fn fs_mesh(in: MeshOut) -> @location(0) vec4<f32> {
     return vec4<f32>(lit, 1.0);
 }
 
+@fragment
+fn fs_ghost(in: MeshOut) -> @location(0) vec4<f32> {
+    let n = normalize(in.normal);
+    let key_dir = normalize(vec3<f32>(0.55, 0.35, 0.75));
+    let key = max(abs(dot(n, key_dir)), 0.25) * 0.75 + 0.25;
+    return vec4<f32>(uniforms.ghost_color.rgb * key, uniforms.ghost_color.a);
+}
+
 struct LineIn {
     @location(0) pos: vec3<f32>,
     @location(1) color: vec3<f32>,
@@ -82,6 +91,14 @@ fn fs_line(in: LineOut) -> @location(0) vec4<f32> {
 struct Uniforms {
     view_proj: [[f32; 4]; 4],
     eye_pos: [f32; 4],
+    ghost_color: [f32; 4],
+}
+
+#[derive(Debug, Clone)]
+pub struct GhostMeshData {
+    pub mesh: MeshData,
+    pub color: [f32; 4],
+    pub edge_color: [f32; 3],
 }
 
 #[repr(C)]
@@ -100,6 +117,7 @@ struct LineVertex {
 
 pub struct ViewportResources {
     mesh_pipeline: wgpu::RenderPipeline,
+    ghost_pipeline: wgpu::RenderPipeline,
     line_pipeline: wgpu::RenderPipeline,
     uniform_buf: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
@@ -109,6 +127,12 @@ pub struct ViewportResources {
     mesh_index_count: u32,
     edge_vb: Option<wgpu::Buffer>,
     edge_vertex_count: u32,
+    ghost_version: u64,
+    ghost_vb: Option<wgpu::Buffer>,
+    ghost_ib: Option<wgpu::Buffer>,
+    ghost_index_count: u32,
+    ghost_edge_vb: Option<wgpu::Buffer>,
+    ghost_edge_vertex_count: u32,
     grid_vb: wgpu::Buffer,
     grid_vertex_count: u32,
 }
@@ -125,6 +149,7 @@ impl ViewportResources {
             contents: bytemuck::bytes_of(&Uniforms {
                 view_proj: glam::Mat4::IDENTITY.to_cols_array_2d(),
                 eye_pos: [0.0, 0.0, 0.0, 1.0],
+                ghost_color: [0.22, 0.74, 0.98, 0.35],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -200,6 +225,46 @@ impl ViewportResources {
             cache: None,
         });
 
+        let ghost_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("zc_ghost_pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_mesh"),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<MeshVertex>() as wgpu::BufferAddress,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3],
+                }],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_ghost"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target_format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: false,
+                depth_compare: wgpu::CompareFunction::LessEqual,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
+
         let line_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("zc_line_pipeline"),
             layout: Some(&pipeline_layout),
@@ -243,6 +308,7 @@ impl ViewportResources {
 
         Self {
             mesh_pipeline,
+            ghost_pipeline,
             line_pipeline,
             uniform_buf,
             bind_group,
@@ -252,12 +318,29 @@ impl ViewportResources {
             mesh_index_count: 0,
             edge_vb: None,
             edge_vertex_count: 0,
+            ghost_version: 0,
+            ghost_vb: None,
+            ghost_ib: None,
+            ghost_index_count: 0,
+            ghost_edge_vb: None,
+            ghost_edge_vertex_count: 0,
             grid_vb,
             grid_vertex_count,
         }
     }
 
-    pub fn upload_mesh(&mut self, device: &wgpu::Device, mesh: &MeshData) {
+    fn build_mesh_buffers(
+        device: &wgpu::Device,
+        label_prefix: &str,
+        mesh: &MeshData,
+        edge_color: [f32; 3],
+    ) -> (
+        Option<wgpu::Buffer>,
+        Option<wgpu::Buffer>,
+        u32,
+        Option<wgpu::Buffer>,
+        u32,
+    ) {
         let vertices: Vec<MeshVertex> = mesh
             .positions
             .iter()
@@ -265,26 +348,29 @@ impl ViewportResources {
             .map(|(&pos, &normal)| MeshVertex { pos, normal })
             .collect();
 
-        if !vertices.is_empty() && !mesh.indices.is_empty() {
-            self.mesh_vb = Some(
-                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("zc_mesh_vb"),
-                    contents: bytemuck::cast_slice(&vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
-            );
-            self.mesh_ib = Some(
-                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("zc_mesh_ib"),
-                    contents: bytemuck::cast_slice(&mesh.indices),
-                    usage: wgpu::BufferUsages::INDEX,
-                }),
-            );
-            self.mesh_index_count = mesh.indices.len() as u32;
-        }
+        let (vb, ib, index_count) = if !vertices.is_empty() && !mesh.indices.is_empty() {
+            (
+                Some(
+                    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some(&format!("{label_prefix}_vb")),
+                        contents: bytemuck::cast_slice(&vertices),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    }),
+                ),
+                Some(
+                    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some(&format!("{label_prefix}_ib")),
+                        contents: bytemuck::cast_slice(&mesh.indices),
+                        usage: wgpu::BufferUsages::INDEX,
+                    }),
+                ),
+                mesh.indices.len() as u32,
+            )
+        } else {
+            (None, None, 0)
+        };
 
-        if !mesh.edge_lines.is_empty() {
-            let edge_color = [0.08, 0.11, 0.14];
+        let (edge_vb, edge_count) = if !mesh.edge_lines.is_empty() {
             let edges: Vec<LineVertex> = mesh
                 .edge_lines
                 .iter()
@@ -293,15 +379,50 @@ impl ViewportResources {
                     color: edge_color,
                 })
                 .collect();
-            self.edge_vb = Some(
-                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("zc_edge_vb"),
-                    contents: bytemuck::cast_slice(&edges),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
-            );
-            self.edge_vertex_count = edges.len() as u32;
-        }
+            (
+                Some(
+                    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some(&format!("{label_prefix}_edge_vb")),
+                        contents: bytemuck::cast_slice(&edges),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    }),
+                ),
+                edges.len() as u32,
+            )
+        } else {
+            (None, 0)
+        };
+
+        (vb, ib, index_count, edge_vb, edge_count)
+    }
+
+    pub fn upload_mesh(&mut self, device: &wgpu::Device, mesh: &MeshData) {
+        let (vb, ib, count, edge_vb, edge_count) =
+            Self::build_mesh_buffers(device, "zc_mesh", mesh, [0.08, 0.11, 0.14]);
+        self.mesh_vb = vb;
+        self.mesh_ib = ib;
+        self.mesh_index_count = count;
+        self.edge_vb = edge_vb;
+        self.edge_vertex_count = edge_count;
+    }
+
+    pub fn upload_ghost(&mut self, device: &wgpu::Device, ghost: &GhostMeshData) {
+        let (vb, ib, count, edge_vb, edge_count) =
+            Self::build_mesh_buffers(device, "zc_ghost", &ghost.mesh, ghost.edge_color);
+        self.ghost_vb = vb;
+        self.ghost_ib = ib;
+        self.ghost_index_count = count;
+        self.ghost_edge_vb = edge_vb;
+        self.ghost_edge_vertex_count = edge_count;
+    }
+
+    pub fn clear_ghost(&mut self) {
+        self.ghost_version = 0;
+        self.ghost_vb = None;
+        self.ghost_ib = None;
+        self.ghost_index_count = 0;
+        self.ghost_edge_vb = None;
+        self.ghost_edge_vertex_count = 0;
     }
 }
 
@@ -309,6 +430,7 @@ pub struct ViewportCallback {
     pub camera: OrbitCamera,
     pub aspect: f32,
     pub mesh: Option<(u64, Arc<MeshData>)>,
+    pub ghost: Option<(u64, Arc<GhostMeshData>)>,
 }
 
 impl egui_wgpu::CallbackTrait for ViewportCallback {
@@ -327,6 +449,19 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
                     res.uploaded_version = *ver;
                 }
             }
+            if let Some((ver, ghost)) = &self.ghost {
+                if *ver != res.ghost_version {
+                    res.upload_ghost(device, ghost);
+                    res.ghost_version = *ver;
+                }
+            } else if res.ghost_version != 0 {
+                res.clear_ghost();
+            }
+            let ghost_color = self
+                .ghost
+                .as_ref()
+                .map(|(_, g)| g.color)
+                .unwrap_or([0.22, 0.74, 0.98, 0.35]);
             let view_proj = self.camera.view_proj(self.aspect).to_cols_array_2d();
             let eye = self.camera.eye();
             queue.write_buffer(
@@ -335,6 +470,7 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
                 bytemuck::bytes_of(&Uniforms {
                     view_proj,
                     eye_pos: [eye.x, eye.y, eye.z, 1.0],
+                    ghost_color,
                 }),
             );
         }
@@ -369,6 +505,21 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
             render_pass.set_bind_group(0, &res.bind_group, &[]);
             render_pass.set_vertex_buffer(0, edge_vb.slice(..));
             render_pass.draw(0..res.edge_vertex_count, 0..1);
+        }
+
+        if let (Some(vb), Some(ib)) = (&res.ghost_vb, &res.ghost_ib) {
+            render_pass.set_pipeline(&res.ghost_pipeline);
+            render_pass.set_bind_group(0, &res.bind_group, &[]);
+            render_pass.set_vertex_buffer(0, vb.slice(..));
+            render_pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+            render_pass.draw_indexed(0..res.ghost_index_count, 0, 0..1);
+        }
+
+        if let Some(ghost_edge_vb) = &res.ghost_edge_vb {
+            render_pass.set_pipeline(&res.line_pipeline);
+            render_pass.set_bind_group(0, &res.bind_group, &[]);
+            render_pass.set_vertex_buffer(0, ghost_edge_vb.slice(..));
+            render_pass.draw(0..res.ghost_edge_vertex_count, 0..1);
         }
     }
 }

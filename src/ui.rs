@@ -138,6 +138,8 @@ pub struct UiState {
     pub invert_zoom: bool,
     pub agentic_auto_validate_am: bool,
     pub autosave_enabled: bool,
+    pub active_entity_id: Option<u64>,
+    pub feature_op_open: bool,
 }
 
 impl Default for UiState {
@@ -173,6 +175,8 @@ impl Default for UiState {
             invert_zoom: false,
             agentic_auto_validate_am: true,
             autosave_enabled: false,
+            active_entity_id: Some(1),
+            feature_op_open: false,
         }
     }
 }
@@ -184,6 +188,9 @@ pub struct UiActions {
     pub redo_requested: bool,
     pub save_requested: bool,
     pub load_requested: bool,
+    pub open_extrude: bool,
+    pub open_revolve: bool,
+    pub delete_entity: bool,
 }
 
 pub fn draw_top_chrome(
@@ -500,24 +507,34 @@ fn draw_ribbon_bar(
                 ribbon_group(ui, "Create", tokens, |ui| {
                     if icon_ribbon_btn(
                         ui,
-                        "Box / Extrude",
+                        "Extrude",
                         ToolIconKind::Extrude,
-                        state.show_properties,
+                        state.feature_op_open,
                         tokens,
                     ) {
-                        state.show_properties = !state.show_properties;
+                        actions.open_extrude = true;
                     }
                     ui.vertical(|ui| {
                         for kind in PrimitiveKind::ALL {
-                            let selected = state.primitive == kind;
+                            let selected =
+                                state.primitive == kind && state.active_entity_id.is_some();
                             if ui.selectable_label(selected, kind.short_label()).clicked() {
                                 state.primitive = kind;
+                                state.active_entity_id = Some(1);
                                 state.show_properties = true;
                                 actions.rebuild_active = true;
                             }
                         }
                     });
-                    let _ = icon_ribbon_btn(ui, "Revolve", ToolIconKind::Revolve, false, tokens);
+                    if icon_ribbon_btn(
+                        ui,
+                        "Revolve",
+                        ToolIconKind::Revolve,
+                        state.feature_op_open,
+                        tokens,
+                    ) {
+                        actions.open_revolve = true;
+                    }
                     ui.vertical(|ui| {
                         let _ = ui.small_button("Sweep");
                         let _ = ui.small_button("Loft");
@@ -569,7 +586,12 @@ fn draw_ribbon_bar(
         });
 }
 
-pub fn draw_model_browser(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTokens) {
+pub fn draw_model_browser(
+    ctx: &egui::Context,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
     egui::SidePanel::left("model_browser")
         .default_width(235.0)
         .frame(
@@ -607,16 +629,31 @@ pub fn draw_model_browser(ctx: &egui::Context, state: &mut UiState, tokens: Them
                     if matches("Origin (XY, XZ, YZ)") {
                         ui.label(RichText::new("Origin (XY, XZ, YZ)").color(tokens.text_dim));
                     }
-                    let node_name = state.primitive.node_name();
-                    if matches(node_name)
-                        && ui
-                            .selectable_label(
-                                state.show_properties,
-                                format!("{node_name} (B-Rep Solid)"),
-                            )
-                            .clicked()
-                    {
-                        state.show_properties = true;
+                    if let Some(_id) = state.active_entity_id {
+                        let node_name = state.primitive.node_name();
+                        if matches(node_name) {
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .selectable_label(
+                                        state.show_properties,
+                                        format!("{node_name} (B-Rep Solid)"),
+                                    )
+                                    .clicked()
+                                {
+                                    state.show_properties = true;
+                                }
+                                if ui
+                                    .small_button("Del")
+                                    .on_hover_text("Delete entity (autocloses contextual panel)")
+                                    .clicked()
+                                {
+                                    actions.delete_entity = true;
+                                }
+                            });
+                        }
+                    } else if ui.small_button("+ Restore Solid").clicked() {
+                        state.active_entity_id = Some(1);
+                        actions.rebuild_active = true;
                     }
                     ui.label(
                         RichText::new("x End of Part").color(Color32::from_rgb(248, 113, 113)),
