@@ -17,5 +17,5 @@ Marca la opción que aplique (el título del PR debe seguir *Conventional Commit
 - [ ] `cargo fmt --all -- --check` pasa sin errores
 - [ ] `cargo clippy --all-targets -- -D warnings` pasa sin warnings
 - [ ] `cargo test` pasa (o validado en CI si se desarrolla sin entorno gráfico/toolchain nativo)
-- [ ] Sin menciones a marcas comerciales externas en código, commits ni docs
+- [ ] Código propio, nomenclatura consistente y compatible con `GPL-3.0`
 - [ ] `README.md` actualizado (si hay funciones visibles nuevas)
