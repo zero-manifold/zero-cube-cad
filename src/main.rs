@@ -378,6 +378,8 @@ impl eframe::App for ZeroCubeApp {
             timeline_changed: false,
             apply_chamfer: false,
             apply_fillet: false,
+            apply_shell: false,
+            apply_pattern: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -522,6 +524,26 @@ impl eframe::App for ZeroCubeApp {
                 edge_indices: vec![edge_idx],
                 radius: self.ui_state.fillet_radius,
                 segments: 8,
+            })
+        } else if actions.apply_shell {
+            Some(Command::ShellBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                open_face_indices: vec![1],
+                thickness: self.ui_state.shell_thickness,
+            })
+        } else if actions.apply_pattern {
+            Some(Command::PatternBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                circular: self.ui_state.pattern_circular,
+                count1: self.ui_state.pattern_count,
+                spacing1: self.ui_state.pattern_spacing,
+                count2: 1,
+                spacing2: self.ui_state.pattern_spacing,
+                total_angle_deg: 360.0,
             })
         } else {
             None

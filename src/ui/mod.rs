@@ -163,6 +163,10 @@ pub struct UiState {
     pub chamfer_distance: f64,
     pub chamfer_angle: f64,
     pub fillet_radius: f64,
+    pub shell_thickness: f64,
+    pub pattern_count: u32,
+    pub pattern_spacing: f64,
+    pub pattern_circular: bool,
 }
 
 impl Default for UiState {
@@ -206,6 +210,10 @@ impl Default for UiState {
             chamfer_distance: 2.0,
             chamfer_angle: 45.0,
             fillet_radius: 2.0,
+            shell_thickness: 1.5,
+            pattern_count: 3,
+            pattern_spacing: 25.0,
+            pattern_circular: false,
         }
     }
 }
@@ -223,4 +231,6 @@ pub struct UiActions {
     pub timeline_changed: bool,
     pub apply_chamfer: bool,
     pub apply_fillet: bool,
+    pub apply_shell: bool,
+    pub apply_pattern: bool,
 }
