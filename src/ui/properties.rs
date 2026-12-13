@@ -17,12 +17,13 @@ pub fn draw_properties_panel(
         return;
     }
 
+    let right_x = (ctx.screen_rect().right() - 275.0).max(310.0);
     let node_name = state.primitive.node_name();
     if let Some(sel_id) = state.timeline.selected_id {
         if let Some(feat) = state.timeline.features.iter_mut().find(|f| f.id == sel_id) {
             let mut tl_changed = false;
             egui::Window::new(format!("Feature History — {}", feat.name))
-                .default_pos([250.0, 420.0])
+                .default_pos([right_x, 420.0])
                 .default_width(255.0)
                 .resizable(false)
                 .collapsible(true)
@@ -117,7 +118,7 @@ pub fn draw_properties_panel(
         }
     }
     egui::Window::new(format!("Properties — {node_name}"))
-        .default_pos([250.0, 158.0])
+        .default_pos([right_x, 158.0])
         .default_width(255.0)
         .resizable(false)
         .collapsible(true)
