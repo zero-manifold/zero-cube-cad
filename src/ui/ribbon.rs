@@ -418,6 +418,12 @@ fn draw_ribbon_bar(
                             if ui.small_button("STEP In").clicked() {
                                 actions.import_step = true;
                             }
+                            if ui.small_button("STL Out").clicked() {
+                                actions.export_stl = true;
+                            }
+                            if ui.small_button("3MF Out").clicked() {
+                                actions.export_3mf = true;
+                            }
                         });
                         if let Some(lbl) = &state.picked_label {
                             ui.label(RichText::new(lbl).small().color(tokens.accent_bright));
