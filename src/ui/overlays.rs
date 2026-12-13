@@ -274,16 +274,28 @@ pub fn draw_viewport_overlays(
 pub fn draw_radial_pie_menu(
     ctx: &egui::Context,
     center: Pos2,
+    workspace: super::WorkspaceKind,
     tokens: ThemeTokens,
 ) -> (Option<AppCommand>, bool) {
-    let items: [(&str, AppCommand); 6] = [
-        ("TOP", AppCommand::ViewTop),
-        ("ISO", AppCommand::ViewIso),
-        ("Cylinder", AppCommand::CreateCylinder),
-        ("Sphere", AppCommand::CreateSphere),
-        ("Cone", AppCommand::CreateCone),
-        ("Box", AppCommand::CreateBox),
-    ];
+    let items: [(&str, AppCommand); 6] = if workspace == super::WorkspaceKind::Sketch {
+        [
+            ("Line", AppCommand::SketchLine),
+            ("Rect", AppCommand::SketchRect),
+            ("Circle", AppCommand::SketchCircle),
+            ("Arc", AppCommand::SketchArc),
+            ("TOP", AppCommand::ViewTop),
+            ("Exit Sketch", AppCommand::ExitSketch),
+        ]
+    } else {
+        [
+            ("TOP", AppCommand::ViewTop),
+            ("ISO", AppCommand::ViewIso),
+            ("Cylinder", AppCommand::CreateCylinder),
+            ("Sphere", AppCommand::CreateSphere),
+            ("Cone", AppCommand::CreateCone),
+            ("Box", AppCommand::CreateBox),
+        ]
+    };
 
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,

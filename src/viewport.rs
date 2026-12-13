@@ -15,6 +15,7 @@ struct Uniforms {
     view_proj: mat4x4<f32>,
     eye_pos: vec4<f32>,
     ghost_color: vec4<f32>,
+    base_color: vec4<f32>,
 };
 
 @group(0) @binding(0)
@@ -49,8 +50,12 @@ fn fs_mesh(in: MeshOut) -> @location(0) vec4<f32> {
     let fill = max(dot(n, fill_dir), 0.0) * 0.25;
     let ambient = 0.24;
 
-    let base_color = vec3<f32>(0.68, 0.73, 0.79);
-    let lit = base_color * (ambient + key + fill);
+    let base_color = uniforms.base_color.rgb;
+    let spec_strength = uniforms.base_color.a;
+    let view_dir = normalize(uniforms.eye_pos.xyz - in.world_pos);
+    let half_vec = normalize(key_dir + view_dir);
+    let spec = pow(max(dot(n, half_vec), 0.0), 32.0) * spec_strength;
+    let lit = base_color * (ambient + key + fill) + vec3<f32>(spec);
     return vec4<f32>(lit, 1.0);
 }
 
@@ -92,6 +97,7 @@ struct Uniforms {
     view_proj: [[f32; 4]; 4],
     eye_pos: [f32; 4],
     ghost_color: [f32; 4],
+    base_color: [f32; 4],
 }
 
 #[derive(Debug, Clone)]
@@ -150,6 +156,7 @@ impl ViewportResources {
                 view_proj: glam::Mat4::IDENTITY.to_cols_array_2d(),
                 eye_pos: [0.0, 0.0, 0.0, 1.0],
                 ghost_color: [0.22, 0.74, 0.98, 0.35],
+                base_color: [0.76, 0.80, 0.85, 0.45],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -429,6 +436,7 @@ impl ViewportResources {
 pub struct ViewportCallback {
     pub camera: OrbitCamera,
     pub aspect: f32,
+    pub material_color: [f32; 4],
     pub mesh: Option<(u64, Arc<MeshData>)>,
     pub ghost: Option<(u64, Arc<GhostMeshData>)>,
 }
@@ -471,6 +479,7 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
                     view_proj,
                     eye_pos: [eye.x, eye.y, eye.z, 1.0],
                     ghost_color,
+                    base_color: self.material_color,
                 }),
             );
         }
