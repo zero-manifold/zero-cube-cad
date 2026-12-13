@@ -6,9 +6,12 @@ mod backend;
 mod camera;
 mod commands;
 mod document;
+mod feature_op;
 mod icons;
+mod mesh_ws;
 mod preferences;
 mod protocol;
+mod sketch_ui;
 mod theme;
 mod ui;
 mod viewport;
@@ -22,12 +25,18 @@ use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::commands::{AppCommand, CommandPaletteState};
 use crate::document::{load_zcc, save_zcc, DocumentSnapshot, HistoryStack};
+use crate::feature_op::{
+    draw_feature_gizmo, draw_feature_property_panel, FeatureOpKind, FeatureOpState,
+    FeaturePanelAction,
+};
 use crate::preferences::draw_preferences_window;
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
+use crate::sketch_ui::{draw_sketch_hud_and_canvas, SketchState};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
     draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
     draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
+    WorkspaceKind,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -44,6 +53,8 @@ struct ZeroCubeApp {
     last_error: Option<String>,
     history: HistoryStack,
     last_snapshot: DocumentSnapshot,
+    sketch: SketchState,
+    feature_op: FeatureOpState,
 }
 
 impl ZeroCubeApp {
@@ -95,6 +106,8 @@ impl ZeroCubeApp {
             last_error: None,
             history: HistoryStack::default(),
             last_snapshot,
+            sketch: SketchState::default(),
+            feature_op: FeatureOpState::default(),
         };
         app.rebuild_active();
         app
@@ -157,7 +170,11 @@ impl ZeroCubeApp {
             Ok((snap, _meta)) => {
                 snap.apply_to_ui(&mut self.ui_state);
                 self.commit_history();
-                self.rebuild_active();
+                if let Some(mesh_data) = self.ui_state.mesh_ws.evaluate() {
+                    self.mesh = Some(Arc::new(mesh_data));
+                } else {
+                    self.rebuild_active();
+                }
                 self.last_error = None;
             }
             Err(err) => self.last_error = Some(err),
@@ -310,6 +327,10 @@ impl eframe::App for ZeroCubeApp {
             };
         }
 
+        self.feature_op
+            .sync_entity_alive(self.ui_state.active_entity_id);
+        self.ui_state.feature_op_open = self.feature_op.is_open();
+
         let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode);
         let mut actions = UiActions {
             rebuild_active: false,
@@ -318,6 +339,12 @@ impl eframe::App for ZeroCubeApp {
             redo_requested: false,
             save_requested: false,
             load_requested: false,
+            open_extrude: false,
+            open_revolve: false,
+            delete_entity: false,
+            import_mesh_requested: false,
+            rebuild_mesh_requested: false,
+            add_mesh_op: None,
         };
 
         if !self.ui_state.zen_mode {
@@ -329,7 +356,7 @@ impl eframe::App for ZeroCubeApp {
                 &mut actions,
             );
             draw_bottom_timeline(ctx, &self.ui_state, tokens);
-            draw_model_browser(ctx, &mut self.ui_state, tokens);
+            draw_model_browser(ctx, &mut self.ui_state, tokens, &mut actions);
             draw_properties_panel(
                 ctx,
                 &mut self.ui_state,
@@ -337,6 +364,29 @@ impl eframe::App for ZeroCubeApp {
                 self.last_error.as_deref(),
                 &mut actions,
             );
+            match draw_feature_property_panel(ctx, &mut self.feature_op, tokens) {
+                FeaturePanelAction::Confirm => {
+                    if let Some(op) = &self.feature_op.active {
+                        match op.kind {
+                            FeatureOpKind::Extrude => {
+                                self.ui_state.primitive = PrimitiveKind::Box;
+                                self.ui_state.depth = op.distance.abs().max(0.1);
+                            }
+                            FeatureOpKind::Revolve => {
+                                self.ui_state.primitive = PrimitiveKind::Cylinder;
+                            }
+                        }
+                        self.ui_state.active_entity_id = Some(1);
+                    }
+                    self.feature_op.close();
+                    self.commit_history();
+                    self.rebuild_active();
+                }
+                FeaturePanelAction::Cancel => {
+                    self.feature_op.close();
+                }
+                FeaturePanelAction::None => {}
+            }
             draw_preferences_window(
                 ctx,
                 &mut self.ui_state,
@@ -361,6 +411,55 @@ impl eframe::App for ZeroCubeApp {
         if actions.load_requested {
             self.open_project();
         }
+        if actions.import_mesh_requested {
+            let path_str = self.ui_state.mesh_ws.import_path.trim().to_string();
+            let path = std::path::Path::new(&path_str);
+            match mesh_ws::import_mesh_file(path) {
+                Ok(payload) => {
+                    let name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("mesh")
+                        .to_string();
+                    self.ui_state.mesh_ws.load_payload(name, payload);
+                    self.ui_state.show_properties = true;
+                    actions.rebuild_mesh_requested = true;
+                    self.last_error = None;
+                }
+                Err(err) => {
+                    self.ui_state.mesh_ws.last_error = Some(err.clone());
+                    self.last_error = Some(err);
+                }
+            }
+        }
+        if let Some(op_kind) = actions.add_mesh_op.take() {
+            self.ui_state.mesh_ws.add_op(op_kind);
+            self.ui_state.show_properties = true;
+            actions.rebuild_mesh_requested = true;
+        }
+        if actions.rebuild_mesh_requested {
+            if let Some(mesh_data) = self.ui_state.mesh_ws.evaluate() {
+                self.mesh = Some(Arc::new(mesh_data));
+                self.commit_history();
+            }
+        }
+        if actions.open_extrude {
+            let id = self.ui_state.active_entity_id.unwrap_or(1);
+            self.ui_state.active_entity_id = Some(id);
+            let name = self.ui_state.primitive.node_name();
+            self.feature_op.open_extrude(id, name, &self.sketch);
+        }
+        if actions.open_revolve {
+            let id = self.ui_state.active_entity_id.unwrap_or(1);
+            self.ui_state.active_entity_id = Some(id);
+            let name = self.ui_state.primitive.node_name();
+            self.feature_op.open_revolve(id, name, &self.sketch);
+        }
+        if actions.delete_entity {
+            self.ui_state.active_entity_id = None;
+            self.mesh = None;
+            self.feature_op.sync_entity_alive(None);
+        }
         if actions.rebuild_active {
             self.commit_history();
             self.rebuild_active();
@@ -372,6 +471,8 @@ impl eframe::App for ZeroCubeApp {
             .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
             .show(ctx, |ui| {
                 let rect = ui.max_rect();
+                let gizmo_busy =
+                    draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
                 let response = ui.interact(
                     rect,
                     ui.id().with("viewport_drag"),
@@ -382,8 +483,9 @@ impl eframe::App for ZeroCubeApp {
                     self.pie_center = response.interact_pointer_pos();
                 }
 
-                if response.dragged_by(egui::PointerButton::Middle)
-                    || response.dragged_by(egui::PointerButton::Primary)
+                if !gizmo_busy
+                    && (response.dragged_by(egui::PointerButton::Middle)
+                        || response.dragged_by(egui::PointerButton::Primary))
                 {
                     let delta = response.drag_delta();
                     if ui.input(|i| i.modifiers.shift) {
@@ -402,6 +504,11 @@ impl eframe::App for ZeroCubeApp {
                     .mesh
                     .as_ref()
                     .map(|m| (self.mesh_version, Arc::clone(m)));
+                let ghost = self
+                    .feature_op
+                    .ghost_mesh
+                    .as_ref()
+                    .map(|g| (self.feature_op.ghost_version, Arc::clone(g)));
                 let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
                 let cb = egui_wgpu::Callback::new_paint_callback(
                     rect,
@@ -409,6 +516,7 @@ impl eframe::App for ZeroCubeApp {
                         camera: self.camera,
                         aspect,
                         mesh,
+                        ghost,
                     },
                 );
                 ui.painter().add(cb);
@@ -418,6 +526,17 @@ impl eframe::App for ZeroCubeApp {
                 if actions.rebuild_active {
                     self.commit_history();
                     self.rebuild_active();
+                }
+                if self.ui_state.workspace == WorkspaceKind::Sketch
+                    && draw_sketch_hud_and_canvas(
+                        ctx,
+                        rect,
+                        &mut self.sketch,
+                        &mut self.camera,
+                        tokens,
+                    )
+                {
+                    self.ui_state.workspace = WorkspaceKind::Model3D;
                 }
                 if let Some(cmd) = draw_viewport_overlays(
                     ctx,
