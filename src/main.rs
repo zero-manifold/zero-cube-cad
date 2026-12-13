@@ -385,6 +385,7 @@ impl eframe::App for ZeroCubeApp {
             export_stl: false,
             export_3mf: false,
             apply_field_lattice: false,
+            project_hlr: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -595,6 +596,13 @@ impl eframe::App for ZeroCubeApp {
                 max_scale: 1.0,
                 threshold: 0.1,
             })
+        } else if actions.project_hlr {
+            Some(Command::ProjectHlrBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                view: "iso".to_string(),
+            })
         } else {
             None
         };
@@ -630,6 +638,18 @@ impl eframe::App for ZeroCubeApp {
                             } else {
                                 self.last_error = None;
                             }
+                        } else if let CorePayload::HlrProjection {
+                            view,
+                            visible,
+                            hidden,
+                        } = reply.payload
+                        {
+                            self.ui_state.picked_label = Some(format!(
+                                "HLR({view}): {} vis / {} hid",
+                                visible.len(),
+                                hidden.len()
+                            ));
+                            self.last_error = None;
                         }
                     }
                     Err(err) => self.last_error = Some(err.to_string()),

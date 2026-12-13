@@ -147,6 +147,12 @@ pub enum Command {
         max_scale: f64,
         threshold: f64,
     },
+    ProjectHlrBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+        view: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -189,6 +195,11 @@ pub enum CorePayload {
         content: String,
         watertight: bool,
         slivers_removed: usize,
+    },
+    HlrProjection {
+        view: String,
+        visible: Vec<[f64; 4]>,
+        hidden: Vec<[f64; 4]>,
     },
 }
 
