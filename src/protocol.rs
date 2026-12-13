@@ -83,6 +83,14 @@ pub enum Command {
         a: BoxOperand,
         b: BoxOperand,
     },
+    ChamferBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+        edge_indices: Vec<usize>,
+        distance: f64,
+        angle_deg: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -366,9 +366,28 @@ fn draw_ribbon_bar(
                 ribbon_group(ui, "Modify", tokens, |ui| {
                     let _ = icon_ribbon_btn(ui, "Fillet", ToolIconKind::Fillet, false, tokens);
                     ui.vertical(|ui| {
-                        let _ = ui.small_button("Chamfer");
-                        let _ = ui.small_button("Shell");
-                        let _ = ui.small_button("Boolean");
+                        if ui.small_button("Chamfer").clicked() {
+                            actions.apply_chamfer = true;
+                        }
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::DragValue::new(&mut state.chamfer_distance)
+                                    .prefix("d:")
+                                    .speed(0.2)
+                                    .range(0.1..=50.0),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut state.chamfer_angle)
+                                    .prefix("a:")
+                                    .speed(1.0)
+                                    .range(1.0..=89.0),
+                            );
+                        });
+                        if let Some(lbl) = &state.picked_label {
+                            ui.label(RichText::new(lbl).small().color(tokens.accent_bright));
+                        } else {
+                            let _ = ui.small_button("Shell");
+                        }
                     });
                 });
 
