@@ -9,6 +9,7 @@ mod document;
 mod icons;
 mod preferences;
 mod protocol;
+mod sketch_ui;
 mod theme;
 mod ui;
 mod viewport;
@@ -24,10 +25,12 @@ use crate::commands::{AppCommand, CommandPaletteState};
 use crate::document::{load_zcc, save_zcc, DocumentSnapshot, HistoryStack};
 use crate::preferences::draw_preferences_window;
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
+use crate::sketch_ui::{draw_sketch_hud_and_canvas, SketchState};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
     draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
     draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
+    WorkspaceKind,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -44,6 +47,7 @@ struct ZeroCubeApp {
     last_error: Option<String>,
     history: HistoryStack,
     last_snapshot: DocumentSnapshot,
+    sketch: SketchState,
 }
 
 impl ZeroCubeApp {
@@ -95,6 +99,7 @@ impl ZeroCubeApp {
             last_error: None,
             history: HistoryStack::default(),
             last_snapshot,
+            sketch: SketchState::default(),
         };
         app.rebuild_active();
         app
@@ -418,6 +423,17 @@ impl eframe::App for ZeroCubeApp {
                 if actions.rebuild_active {
                     self.commit_history();
                     self.rebuild_active();
+                }
+                if self.ui_state.workspace == WorkspaceKind::Sketch
+                    && draw_sketch_hud_and_canvas(
+                        ctx,
+                        rect,
+                        &mut self.sketch,
+                        &mut self.camera,
+                        tokens,
+                    )
+                {
+                    self.ui_state.workspace = WorkspaceKind::Model3D;
                 }
                 if let Some(cmd) = draw_viewport_overlays(
                     ctx,
