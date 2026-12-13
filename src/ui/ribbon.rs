@@ -412,6 +412,12 @@ fn draw_ribbon_bar(
                                     .range(1..=12),
                             );
                             ui.checkbox(&mut state.pattern_circular, "Circ");
+                            if ui.small_button("STEP Out").clicked() {
+                                actions.export_step = true;
+                            }
+                            if ui.small_button("STEP In").clicked() {
+                                actions.import_step = true;
+                            }
                         });
                         if let Some(lbl) = &state.picked_label {
                             ui.label(RichText::new(lbl).small().color(tokens.accent_bright));

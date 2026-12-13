@@ -380,6 +380,8 @@ impl eframe::App for ZeroCubeApp {
             apply_fillet: false,
             apply_shell: false,
             apply_pattern: false,
+            export_step: false,
+            import_step: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -545,6 +547,24 @@ impl eframe::App for ZeroCubeApp {
                 spacing2: self.ui_state.pattern_spacing,
                 total_angle_deg: 360.0,
             })
+        } else if actions.export_step {
+            Some(Command::ExportStep {
+                name: self.ui_state.primitive.node_name().to_string(),
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                material: Some(self.ui_state.material.label().to_string()),
+                density_kg_m3: Some(2700.0),
+                placement: [0.0, 0.0, 0.0],
+            })
+        } else if actions.import_step {
+            match std::fs::read_to_string("export.step") {
+                Ok(step_text) => Some(Command::ImportStep { step_text }),
+                Err(err) => {
+                    self.last_error = Some(format!("read export.step failed: {err}"));
+                    None
+                }
+            }
         } else {
             None
         };
@@ -557,6 +577,12 @@ impl eframe::App for ZeroCubeApp {
                             self.mesh = Some(Arc::new(m));
                             self.mesh_version += 1;
                             self.last_error = None;
+                        } else if let CorePayload::StepText { step_text } = reply.payload {
+                            if let Err(err) = std::fs::write("export.step", step_text) {
+                                self.last_error = Some(format!("write export.step failed: {err}"));
+                            } else {
+                                self.last_error = None;
+                            }
                         }
                     }
                     Err(err) => self.last_error = Some(err.to_string()),

@@ -117,6 +117,18 @@ pub enum Command {
         spacing2: f64,
         total_angle_deg: f64,
     },
+    ExportStep {
+        name: String,
+        width: f64,
+        height: f64,
+        depth: f64,
+        material: Option<String>,
+        density_kg_m3: Option<f64>,
+        placement: [f64; 3],
+    },
+    ImportStep {
+        step_text: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -150,6 +162,9 @@ pub enum CorePayload {
         mesh: Option<MeshData>,
         contact_points: usize,
         contact_segments: usize,
+    },
+    StepText {
+        step_text: String,
     },
 }
 
