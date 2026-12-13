@@ -99,6 +99,24 @@ pub enum Command {
         radius: f64,
         segments: u32,
     },
+    ShellBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+        open_face_indices: Vec<usize>,
+        thickness: f64,
+    },
+    PatternBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+        circular: bool,
+        count1: u32,
+        spacing1: f64,
+        count2: u32,
+        spacing2: f64,
+        total_angle_deg: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

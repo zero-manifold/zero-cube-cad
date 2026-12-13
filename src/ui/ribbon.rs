@@ -393,10 +393,28 @@ fn draw_ribbon_bar(
                                     .range(1.0..=89.0),
                             );
                         });
+                        ui.horizontal(|ui| {
+                            if ui.small_button("Shell").clicked() {
+                                actions.apply_shell = true;
+                            }
+                            ui.add(
+                                egui::DragValue::new(&mut state.shell_thickness)
+                                    .prefix("t:")
+                                    .speed(0.1)
+                                    .range(0.1..=20.0),
+                            );
+                            if ui.small_button("Pattern").clicked() {
+                                actions.apply_pattern = true;
+                            }
+                            ui.add(
+                                egui::DragValue::new(&mut state.pattern_count)
+                                    .prefix("n:")
+                                    .range(1..=12),
+                            );
+                            ui.checkbox(&mut state.pattern_circular, "Circ");
+                        });
                         if let Some(lbl) = &state.picked_label {
                             ui.label(RichText::new(lbl).small().color(tokens.accent_bright));
-                        } else {
-                            let _ = ui.small_button("Shell");
                         }
                     });
                 });
