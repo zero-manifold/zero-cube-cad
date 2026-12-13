@@ -7,42 +7,55 @@ use serde::{Deserialize, Serialize};
 use crate::camera::OrbitCamera;
 use crate::commands::AppCommand;
 use crate::icons::{draw_tool_icon, draw_viewcube, ToolIconKind};
+use crate::preferences::{LayoutPreset, NavigationScheme, PreferencesTab};
 use crate::theme::{ThemeMode, ThemeTokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceKind {
-    Model3D,
+    Agentic,
     Sketch,
-    Am,
+    Model3D,
+    Surfaces,
     SheetMetal,
+    StructuresWeld,
+    Mesh,
+    Am,
     Cam,
     Electrical,
     Drawing,
-    Nodes,
+    Render,
 }
 
 impl WorkspaceKind {
-    pub const ALL: [Self; 8] = [
-        Self::Model3D,
+    pub const ALL: [Self; 12] = [
+        Self::Agentic,
         Self::Sketch,
-        Self::Am,
+        Self::Model3D,
+        Self::Surfaces,
         Self::SheetMetal,
+        Self::StructuresWeld,
+        Self::Mesh,
+        Self::Am,
         Self::Cam,
         Self::Electrical,
         Self::Drawing,
-        Self::Nodes,
+        Self::Render,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Model3D => "3D Model",
-            Self::Sketch => "Sketch",
+            Self::Agentic => "Agentic",
+            Self::Sketch => "Croquis",
+            Self::Model3D => "Operaciones",
+            Self::Surfaces => "Superficies",
+            Self::SheetMetal => "Chapa",
+            Self::StructuresWeld => "Estructuras",
+            Self::Mesh => "Mesh",
             Self::Am => "AM (3D Print)",
-            Self::SheetMetal => "Sheet Metal",
             Self::Cam => "CAM",
             Self::Electrical => "Electrical",
             Self::Drawing => "Drawing",
-            Self::Nodes => "Nodes",
+            Self::Render => "Render",
         }
     }
 }
@@ -112,6 +125,19 @@ pub struct UiState {
     pub project_path: String,
     pub can_undo: bool,
     pub can_redo: bool,
+    pub layout_preset: LayoutPreset,
+    pub show_preferences: bool,
+    pub prefs_tab: PreferencesTab,
+    pub prefs_search: String,
+    pub show_t_toolbar: bool,
+    pub show_viewcube: bool,
+    pub show_timeline: bool,
+    pub language: String,
+    pub units: String,
+    pub navigation_scheme: NavigationScheme,
+    pub invert_zoom: bool,
+    pub agentic_auto_validate_am: bool,
+    pub autosave_enabled: bool,
 }
 
 impl Default for UiState {
@@ -134,6 +160,19 @@ impl Default for UiState {
             project_path: "Part1.zcc".to_string(),
             can_undo: false,
             can_redo: false,
+            layout_preset: LayoutPreset::In3D,
+            show_preferences: false,
+            prefs_tab: PreferencesTab::Layout,
+            prefs_search: String::new(),
+            show_t_toolbar: true,
+            show_viewcube: true,
+            show_timeline: true,
+            language: "Español".to_string(),
+            units: "mm".to_string(),
+            navigation_scheme: NavigationScheme::ClassicCad,
+            invert_zoom: false,
+            agentic_auto_validate_am: true,
+            autosave_enabled: false,
         }
     }
 }
@@ -154,25 +193,176 @@ pub fn draw_top_chrome(
     core_status: &str,
     actions: &mut UiActions,
 ) {
-    // 1. Quick Access & Engineering Bar
-    egui::TopBottomPanel::top("quick_access_bar")
+    // 0. Classic Menu Bar (Logo + File, Edit, View, Insert, Tools, Window, Help)
+    egui::TopBottomPanel::top("classic_menu_bar")
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_title)
-                .inner_margin(egui::Margin::symmetric(10, 5))
+                .inner_margin(egui::Margin::symmetric(8, 3))
                 .stroke(Stroke::new(1.0_f32, tokens.border)),
         )
         .show(ctx, |ui| {
-            ui.horizontal(|ui| {
+            egui::menu::bar(ui, |ui| {
                 ui.label(
                     RichText::new(" Z ")
                         .strong()
                         .color(Color32::WHITE)
                         .background_color(tokens.accent),
                 );
-                ui.strong("ZeroCubeCAD 0.1");
+                ui.strong("ZeroCubeCAD");
                 ui.separator();
 
+                ui.menu_button("File", |ui| {
+                    if ui.button("Save .zcc  (Ctrl+S)").clicked() {
+                        actions.save_requested = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Open .zcc  (Ctrl+O)").clicked() {
+                        actions.load_requested = true;
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Reset Part").clicked() {
+                        state.primitive = PrimitiveKind::Box;
+                        state.width = 20.0;
+                        state.height = 15.0;
+                        state.depth = 10.0;
+                        actions.rebuild_active = true;
+                        ui.close_menu();
+                    }
+                });
+
+                ui.menu_button("Edit", |ui| {
+                    if ui
+                        .add_enabled(state.can_undo, egui::Button::new("Undo  (Ctrl+Z)"))
+                        .clicked()
+                    {
+                        actions.undo_requested = true;
+                        ui.close_menu();
+                    }
+                    if ui
+                        .add_enabled(state.can_redo, egui::Button::new("Redo  (Ctrl+Y)"))
+                        .clicked()
+                    {
+                        actions.redo_requested = true;
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Rebuild Active  (F5)").clicked() {
+                        actions.rebuild_active = true;
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Preferences...  (Ctrl+,)").clicked() {
+                        state.show_preferences = true;
+                        ui.close_menu();
+                    }
+                });
+
+                ui.menu_button("View", |ui| {
+                    if ui
+                        .checkbox(&mut state.show_t_toolbar, "Toolbar (T)")
+                        .clicked()
+                    {
+                        ui.close_menu();
+                    }
+                    if ui
+                        .checkbox(&mut state.show_properties, "Properties (N)")
+                        .clicked()
+                    {
+                        ui.close_menu();
+                    }
+                    if ui
+                        .checkbox(&mut state.show_viewcube, "ViewCube 3D")
+                        .clicked()
+                    {
+                        ui.close_menu();
+                    }
+                    if ui.checkbox(&mut state.show_timeline, "Timeline").clicked() {
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.button("Zen Mode  (F12)").clicked() {
+                        state.zen_mode = !state.zen_mode;
+                        ui.close_menu();
+                    }
+                });
+
+                ui.menu_button("Insert", |ui| {
+                    for kind in PrimitiveKind::ALL {
+                        if ui.button(kind.short_label()).clicked() {
+                            state.primitive = kind;
+                            state.show_properties = true;
+                            actions.rebuild_active = true;
+                            ui.close_menu();
+                        }
+                    }
+                });
+
+                ui.menu_button("Tools", |ui| {
+                    if ui.button("Measure").clicked() {
+                        state.show_t_toolbar = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Annotations / MBD").clicked() {
+                        state.show_t_toolbar = true;
+                        ui.close_menu();
+                    }
+                    if ui.button("Section View").clicked() {
+                        state.show_t_toolbar = true;
+                        ui.close_menu();
+                    }
+                });
+
+                ui.menu_button("Window", |ui| {
+                    ui.label(
+                        RichText::new("Layout Presets")
+                            .small()
+                            .color(tokens.text_dim),
+                    );
+                    for preset in LayoutPreset::ALL {
+                        if ui
+                            .radio(state.layout_preset == preset, preset.label())
+                            .clicked()
+                        {
+                            state.layout_preset = preset;
+                            if preset == LayoutPreset::B3d {
+                                state.show_t_toolbar = true;
+                            }
+                            ui.close_menu();
+                        }
+                    }
+                });
+
+                ui.menu_button("Help", |ui| {
+                    ui.label("ZeroCubeCAD 0.1.x (GPL-3.0)");
+                    ui.label("Ctrl+K: Command Palette | Q: Pie Menu");
+                    ui.label("T: Toolbar | N: Properties | Ctrl+,: Preferences");
+                });
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .small_button(format!("UI: {}", state.layout_preset.code()))
+                        .on_hover_text("Cambiar perfil de interfaz (Edit -> Preferences)")
+                        .clicked()
+                    {
+                        state.prefs_tab = PreferencesTab::Layout;
+                        state.show_preferences = true;
+                    }
+                });
+            });
+        });
+
+    // 1. Quick Access & Engineering Bar
+    egui::TopBottomPanel::top("quick_access_bar")
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_title)
+                .inner_margin(egui::Margin::symmetric(10, 4))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
                 if ui
                     .add_enabled(state.can_undo, egui::Button::new("Undo"))
                     .on_hover_text("Ctrl+Z")
@@ -246,7 +436,18 @@ pub fn draw_top_chrome(
             });
         });
 
-    // 2. Workspace / Toolset Tabs
+    if state.layout_preset == LayoutPreset::Sw3d {
+        draw_ribbon_bar(ctx, state, tokens, actions);
+        draw_workspace_tabs(ctx, state, tokens);
+    } else if matches!(state.layout_preset, LayoutPreset::B3d | LayoutPreset::Os3d) {
+        draw_workspace_tabs(ctx, state, tokens);
+    } else {
+        draw_workspace_tabs(ctx, state, tokens);
+        draw_ribbon_bar(ctx, state, tokens, actions);
+    }
+}
+
+fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTokens) {
     egui::TopBottomPanel::top("workspace_tabs")
         .frame(
             egui::Frame::NONE
@@ -255,7 +456,7 @@ pub fn draw_top_chrome(
                 .stroke(Stroke::new(1.0_f32, tokens.border)),
         )
         .show(ctx, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 for ws in WorkspaceKind::ALL {
                     let selected = state.workspace == ws;
                     if ui.selectable_label(selected, ws.label()).clicked() {
@@ -264,7 +465,14 @@ pub fn draw_top_chrome(
                 }
             });
         });
+}
 
+fn draw_ribbon_bar(
+    ctx: &egui::Context,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
     // 3. Hierarchical Ribbon (Big Buttons + Compact Stacks)
     egui::TopBottomPanel::top("ribbon_bar")
         .frame(
@@ -685,6 +893,9 @@ pub fn draw_properties_panel(
 }
 
 pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeTokens) {
+    if !state.show_timeline {
+        return;
+    }
     egui::TopBottomPanel::bottom("bottom_timeline")
         .frame(
             egui::Frame::NONE
@@ -715,10 +926,87 @@ pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeT
         });
 }
 
+pub fn draw_t_toolbar(
+    ctx: &egui::Context,
+    rect: egui::Rect,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
+    if !state.show_t_toolbar || state.zen_mode {
+        return;
+    }
+
+    egui::Area::new(egui::Id::new("viewport_t_toolbar"))
+        .fixed_pos(Pos2::new(rect.left() + 10.0, rect.top() + 12.0))
+        .show(ctx, |ui| {
+            egui::Frame::NONE
+                .fill(tokens.bg_panel.gamma_multiply(0.92))
+                .stroke(Stroke::new(1.0_f32, tokens.border))
+                .corner_radius(4.0)
+                .inner_margin(egui::Margin::same(5))
+                .show(ui, |ui| {
+                    ui.set_max_width(48.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(RichText::new("Tools").size(9.5).color(tokens.text_dim));
+                        ui.separator();
+                        let _ = ui.small_button("Sel").on_hover_text("Select Filter");
+                        let _ = ui
+                            .small_button("Meas")
+                            .on_hover_text("Measure Distance/Area");
+                        let _ = ui.small_button("MBD").on_hover_text("3D Annotations");
+                        let _ = ui.small_button("Sect").on_hover_text("Section View");
+                        let _ = ui.small_button("Snap").on_hover_text("Snap Settings");
+                        ui.separator();
+                        for kind in PrimitiveKind::ALL {
+                            let short = &kind.short_label()[..3];
+                            let selected = state.primitive == kind;
+                            if ui
+                                .selectable_label(selected, short)
+                                .on_hover_text(kind.short_label())
+                                .clicked()
+                            {
+                                state.primitive = kind;
+                                state.show_properties = true;
+                                actions.rebuild_active = true;
+                            }
+                        }
+                    });
+                });
+        });
+
+    // Heads-up View Bar centered at top of viewport when SW3D preset is active
+    if state.layout_preset == LayoutPreset::Sw3d {
+        egui::Area::new(egui::Id::new("sw3d_headsup_bar"))
+            .fixed_pos(Pos2::new(
+                (rect.center().x - 110.0).max(rect.left() + 70.0),
+                rect.top() + 10.0,
+            ))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::symmetric(8, 3))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let _ = ui.small_button("Fit");
+                            let _ = ui.small_button("Section");
+                            let _ = ui.small_button("Shaded");
+                            if ui.small_button("Props").clicked() {
+                                state.show_properties = !state.show_properties;
+                            }
+                        });
+                    });
+            });
+    }
+}
+
 pub fn draw_viewport_overlays(
     ctx: &egui::Context,
     rect: egui::Rect,
     camera: &mut OrbitCamera,
+    show_viewcube: bool,
     core_status: &str,
     last_ipc_ms: f64,
     tri_count: usize,
@@ -726,18 +1014,20 @@ pub fn draw_viewport_overlays(
     let mut triggered = None;
 
     // 1. Interactive 3D ViewCube + Mini Navigation Bar (top-right)
-    let cube_rect = Rect::from_min_size(
-        Pos2::new(rect.right() - 96.0, rect.top() + 12.0),
-        egui::vec2(82.0, 82.0),
-    );
-    egui::Area::new(egui::Id::new("viewcube_3d"))
-        .fixed_pos(cube_rect.min)
-        .show(ctx, |ui| {
-            let (allocated, _) = ui.allocate_exact_size(cube_rect.size(), egui::Sense::hover());
-            if let Some(cmd) = draw_viewcube(ui, allocated, camera) {
-                triggered = Some(cmd);
-            }
-        });
+    if show_viewcube {
+        let cube_rect = Rect::from_min_size(
+            Pos2::new(rect.right() - 96.0, rect.top() + 12.0),
+            egui::vec2(82.0, 82.0),
+        );
+        egui::Area::new(egui::Id::new("viewcube_3d"))
+            .fixed_pos(cube_rect.min)
+            .show(ctx, |ui| {
+                let (allocated, _) = ui.allocate_exact_size(cube_rect.size(), egui::Sense::hover());
+                if let Some(cmd) = draw_viewcube(ui, allocated, camera) {
+                    triggered = Some(cmd);
+                }
+            });
+    }
 
     egui::Area::new(egui::Id::new("viewport_nav_bar"))
         .fixed_pos(Pos2::new(rect.right() - 42.0, rect.top() + 102.0))

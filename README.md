@@ -15,7 +15,7 @@ Aplicación CAD paramétrica 3D de escritorio escrita en **Rust** (`eframe` + `w
 - **Primitivas paramétricas en vivo:** `Box`, `Cylinder`, `Sphere` y `Cone` (completo o truncado) editables desde el Ribbon, `Properties`, `Ctrl+K` o el *Pie Menu*.
 - **Viewport 3D (`wgpu`):** sombreado de caras B-Rep, aristas nítidas, grilla de origen, tríada XYZ dinámica y cámara orbital fluida (`órbita`, `paneo`, `zoom`).
 - **ViewCube 3D interactivo:** cubo de orientación en tiempo real con clic directo a `TOP`, `FRT`, `RGT`, `BCK`, `LFT` e `ISO`.
-- **Interfaz industrial (`Slate Dark` / `Light`):** barra superior de ingeniería (`Material`, `fx`, selector de tema, `Zen F12`), pestañas de Workspace, Ribbon jerárquico con iconos vectoriales isométricos, `Model` Browser con filtro, panel flotante `Properties` con presets y `Timeline` inferior.
+- **Interfaz industrial (`Slate Dark` / `Light`) y Perfiles (`LayoutPreset`):** barra de menús clásica (`File`, `Edit`, `View`, `Insert`, `Tools`, `Window`, `Help`), ventana de **Preferencias (`Ctrl+,`)** para cambiar entre disposiciones (`In3D`, `SW3D`, `F3D`, `OS3D`, `NX3D`, `B3D`), pestañas de Workspace (`Agentic`, `Croquis`, `Operaciones`, `Superficies`, `Chapa`, `Estructuras`, `Mesh`, `AM (3D Print)`, `CAM`, `Electrical`, `Drawing`, `Render`), barra lateral de herramientas en viewport (**`T`**) y panel `Properties` (**`N`**).
 - **Productividad:**
   - **`Ctrl+K`:** *Command Palette* para buscar y ejecutar comandos por teclado.
   - **`Q` o clic derecho en viewport:** *Radial Pie Menu* contextual bajo el cursor.
