@@ -9,6 +9,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::protocol::PROTOCOL_VERSION;
+use crate::timeline::TimelineSnapshot;
 use crate::ui::{MaterialKind, PrimitiveKind, UiState};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -22,6 +23,8 @@ pub struct DocumentSnapshot {
     pub top_radius: f64,
     pub segments: u32,
     pub rings: u32,
+    #[serde(default)]
+    pub timeline: Option<TimelineSnapshot>,
 }
 
 impl DocumentSnapshot {
@@ -36,6 +39,7 @@ impl DocumentSnapshot {
             top_radius: state.top_radius,
             segments: state.segments,
             rings: state.rings,
+            timeline: Some(state.timeline.to_snapshot()),
         }
     }
 
@@ -49,6 +53,7 @@ impl DocumentSnapshot {
         state.top_radius = self.top_radius;
         state.segments = self.segments;
         state.rings = self.rings;
+        state.timeline.apply_snapshot(self.timeline.as_ref());
     }
 }
 

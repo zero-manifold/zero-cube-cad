@@ -12,6 +12,7 @@ mod preferences;
 mod protocol;
 mod sketch_ui;
 mod theme;
+mod timeline;
 mod ui;
 mod viewport;
 
@@ -337,6 +338,7 @@ impl eframe::App for ZeroCubeApp {
             open_extrude: false,
             open_revolve: false,
             delete_entity: false,
+            timeline_changed: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -347,7 +349,7 @@ impl eframe::App for ZeroCubeApp {
                 &self.core_status,
                 &mut actions,
             );
-            draw_bottom_timeline(ctx, &self.ui_state, tokens);
+            draw_bottom_timeline(ctx, &mut self.ui_state, tokens, &mut actions);
             draw_model_browser(ctx, &mut self.ui_state, tokens, &mut actions);
             draw_properties_panel(
                 ctx,
@@ -363,9 +365,22 @@ impl eframe::App for ZeroCubeApp {
                             FeatureOpKind::Extrude => {
                                 self.ui_state.primitive = PrimitiveKind::Box;
                                 self.ui_state.depth = op.distance.abs().max(0.1);
+                                self.ui_state.timeline.add_feature(
+                                    "Extrude",
+                                    crate::timeline::TimelineFeatureKind::Extrude {
+                                        distance: op.distance.abs().max(0.1),
+                                        symmetric: false,
+                                    },
+                                );
                             }
                             FeatureOpKind::Revolve => {
                                 self.ui_state.primitive = PrimitiveKind::Cylinder;
+                                self.ui_state.timeline.add_feature(
+                                    "Revolve",
+                                    crate::timeline::TimelineFeatureKind::Revolve {
+                                        angle_deg: 360.0,
+                                    },
+                                );
                             }
                         }
                         self.ui_state.active_entity_id = Some(1);
@@ -402,6 +417,24 @@ impl eframe::App for ZeroCubeApp {
         }
         if actions.load_requested {
             self.open_project();
+        }
+        if actions.timeline_changed {
+            if let Some(params) = self.ui_state.timeline.evaluate_active_params() {
+                self.ui_state.primitive = params.primitive;
+                self.ui_state.width = params.width;
+                self.ui_state.height = params.height;
+                self.ui_state.depth = params.depth;
+                self.ui_state.radius = params.radius;
+                self.ui_state.top_radius = params.top_radius;
+                self.ui_state.segments = params.segments;
+                self.ui_state.rings = params.rings;
+                self.ui_state.active_entity_id = Some(1);
+                self.commit_history();
+                self.rebuild_active();
+            } else {
+                self.ui_state.active_entity_id = None;
+                self.mesh = None;
+            }
         }
         if actions.open_extrude {
             let id = self.ui_state.active_entity_id.unwrap_or(1);

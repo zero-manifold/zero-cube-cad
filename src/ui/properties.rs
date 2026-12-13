@@ -18,6 +18,104 @@ pub fn draw_properties_panel(
     }
 
     let node_name = state.primitive.node_name();
+    if let Some(sel_id) = state.timeline.selected_id {
+        if let Some(feat) = state.timeline.features.iter_mut().find(|f| f.id == sel_id) {
+            let mut tl_changed = false;
+            egui::Window::new(format!("Feature History — {}", feat.name))
+                .default_pos([250.0, 420.0])
+                .default_width(255.0)
+                .resizable(false)
+                .collapsible(true)
+                .show(ctx, |ui| {
+                    use crate::timeline::TimelineFeatureKind;
+                    tl_changed |= ui.checkbox(&mut feat.suppressed, "Suppressed").changed();
+                    ui.separator();
+                    match &mut feat.kind {
+                        TimelineFeatureKind::Sketch {
+                            plane,
+                            width,
+                            height,
+                        } => {
+                            ui.label(format!("Plane: {plane}"));
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(width)
+                                        .prefix("Width: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(height)
+                                        .prefix("Height: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                        }
+                        TimelineFeatureKind::Extrude {
+                            distance,
+                            symmetric,
+                        } => {
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(distance)
+                                        .prefix("Distance: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui.checkbox(symmetric, "Symmetric").changed();
+                        }
+                        TimelineFeatureKind::Revolve { angle_deg } => {
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(angle_deg)
+                                        .prefix("Angle°: ")
+                                        .speed(1.0)
+                                        .range(1.0..=360.0),
+                                )
+                                .changed();
+                        }
+                        TimelineFeatureKind::Primitive {
+                            width,
+                            height,
+                            depth,
+                            ..
+                        } => {
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(width)
+                                        .prefix("W: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(height)
+                                        .prefix("H: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(depth)
+                                        .prefix("D: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                        }
+                    }
+                });
+            if tl_changed {
+                actions.timeline_changed = true;
+            }
+        }
+    }
     egui::Window::new(format!("Properties — {node_name}"))
         .default_pos([250.0, 158.0])
         .default_width(255.0)

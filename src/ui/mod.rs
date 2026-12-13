@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::preferences::{LayoutPreset, NavigationScheme, PreferencesTab};
 use crate::theme::ThemeMode;
+use crate::timeline::TimelineState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceKind {
@@ -147,6 +148,7 @@ pub struct UiState {
     pub autosave_enabled: bool,
     pub active_entity_id: Option<u64>,
     pub feature_op_open: bool,
+    pub timeline: TimelineState,
 }
 
 impl Default for UiState {
@@ -184,6 +186,7 @@ impl Default for UiState {
             autosave_enabled: false,
             active_entity_id: Some(1),
             feature_op_open: false,
+            timeline: TimelineState::default(),
         }
     }
 }
@@ -198,4 +201,5 @@ pub struct UiActions {
     pub open_extrude: bool,
     pub open_revolve: bool,
     pub delete_entity: bool,
+    pub timeline_changed: bool,
 }
