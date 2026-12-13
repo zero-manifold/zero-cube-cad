@@ -237,4 +237,5 @@ pub struct UiActions {
     pub import_step: bool,
     pub export_stl: bool,
     pub export_3mf: bool,
+    pub apply_field_lattice: bool,
 }
