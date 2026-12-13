@@ -2,6 +2,7 @@
 
 //! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F18-F20).
 
+mod assembly;
 mod backend;
 mod camera;
 mod commands;
@@ -24,6 +25,7 @@ use std::sync::Arc;
 use eframe::egui;
 use eframe::egui_wgpu;
 
+use crate::assembly::{draw_assembly_gizmo, draw_assembly_panel, AssemblyState};
 use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::commands::{AppCommand, CommandPaletteState};
@@ -60,6 +62,7 @@ struct ZeroCubeApp {
     sketch: SketchState,
     feature_op: FeatureOpState,
     drawing: DrawingState,
+    assembly: AssemblyState,
 }
 
 impl ZeroCubeApp {
@@ -114,6 +117,7 @@ impl ZeroCubeApp {
             sketch: SketchState::default(),
             feature_op: FeatureOpState::default(),
             drawing: DrawingState::default(),
+            assembly: AssemblyState::default(),
         };
         app.rebuild_active();
         app
@@ -733,12 +737,38 @@ impl eframe::App for ZeroCubeApp {
                 }
             }
         } else {
+            if self.ui_state.workspace == WorkspaceKind::Assembly {
+                let asm_acts = draw_assembly_panel(ctx, &mut self.assembly, &tokens);
+                if asm_acts.insert_active {
+                    if let Some(ref m) = self.mesh {
+                        let name = self.ui_state.primitive.node_name();
+                        self.assembly.insert_part(name, m);
+                        if let Some(composed) = self.assembly.compose_mesh() {
+                            self.mesh = Some(Arc::new(composed));
+                            self.mesh_version += 1;
+                        }
+                    }
+                } else if asm_acts.changed {
+                    if let Some(composed) = self.assembly.compose_mesh() {
+                        self.mesh = Some(Arc::new(composed));
+                        self.mesh_version += 1;
+                    }
+                }
+            }
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
                 .show(ctx, |ui| {
                     let rect = ui.max_rect();
-                    let gizmo_busy =
-                        draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
+                    let asm_gizmo_busy = self.ui_state.workspace == WorkspaceKind::Assembly
+                        && draw_assembly_gizmo(ui, rect, &self.camera, &mut self.assembly);
+                    if asm_gizmo_busy {
+                        if let Some(composed) = self.assembly.compose_mesh() {
+                            self.mesh = Some(Arc::new(composed));
+                            self.mesh_version += 1;
+                        }
+                    }
+                    let gizmo_busy = asm_gizmo_busy
+                        || draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
                     let response = ui.interact(
                         rect,
                         ui.id().with("viewport_drag"),

@@ -23,6 +23,7 @@ pub enum WorkspaceKind {
     Agentic,
     Sketch,
     Model3D,
+    Assembly,
     Surfaces,
     SheetMetal,
     StructuresWeld,
@@ -35,10 +36,11 @@ pub enum WorkspaceKind {
 }
 
 impl WorkspaceKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Agentic,
         Self::Sketch,
         Self::Model3D,
+        Self::Assembly,
         Self::Surfaces,
         Self::SheetMetal,
         Self::StructuresWeld,
@@ -55,6 +57,7 @@ impl WorkspaceKind {
             Self::Agentic => "Agentic",
             Self::Sketch => "Croquis",
             Self::Model3D => "Operaciones",
+            Self::Assembly => "Ensamblaje",
             Self::Surfaces => "Superficies",
             Self::SheetMetal => "Chapa",
             Self::StructuresWeld => "Estructuras",
