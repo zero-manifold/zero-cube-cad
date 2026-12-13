@@ -12,8 +12,10 @@ pub enum AppCommand {
     ViewLeft,
     ResetCamera,
     ToggleProperties,
+    ToggleToolbar,
     ToggleTheme,
     ToggleZen,
+    OpenPreferences,
     CreateBox,
     CreateCylinder,
     CreateSphere,
@@ -79,7 +81,13 @@ pub const COMMANDS: &[CommandDef] = &[
     CommandDef {
         id: AppCommand::ToggleProperties,
         title: "Panel: Toggle Properties",
-        shortcut: "P",
+        shortcut: "N",
+        category: "UI",
+    },
+    CommandDef {
+        id: AppCommand::ToggleToolbar,
+        title: "Panel: Toggle Viewport Toolbar",
+        shortcut: "T",
         category: "UI",
     },
     CommandDef {
@@ -93,6 +101,12 @@ pub const COMMANDS: &[CommandDef] = &[
         title: "View: Toggle Zen Mode",
         shortcut: "F12",
         category: "UI",
+    },
+    CommandDef {
+        id: AppCommand::OpenPreferences,
+        title: "Edit: Preferences",
+        shortcut: "Ctrl+,",
+        category: "Edit",
     },
     CommandDef {
         id: AppCommand::CreateBox,

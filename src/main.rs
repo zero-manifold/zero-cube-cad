@@ -7,6 +7,7 @@ mod camera;
 mod commands;
 mod document;
 mod icons;
+mod preferences;
 mod protocol;
 mod theme;
 mod ui;
@@ -21,11 +22,12 @@ use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::commands::{AppCommand, CommandPaletteState};
 use crate::document::{load_zcc, save_zcc, DocumentSnapshot, HistoryStack};
+use crate::preferences::draw_preferences_window;
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
     draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
-    draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
+    draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -216,6 +218,9 @@ impl ZeroCubeApp {
             AppCommand::ToggleProperties => {
                 self.ui_state.show_properties = !self.ui_state.show_properties;
             }
+            AppCommand::ToggleToolbar => {
+                self.ui_state.show_t_toolbar = !self.ui_state.show_t_toolbar;
+            }
             AppCommand::ToggleTheme => {
                 self.ui_state.theme_mode = match self.ui_state.theme_mode {
                     ThemeMode::Dark => ThemeMode::Light,
@@ -226,6 +231,9 @@ impl ZeroCubeApp {
             }
             AppCommand::ToggleZen => {
                 self.ui_state.zen_mode = !self.ui_state.zen_mode;
+            }
+            AppCommand::OpenPreferences => {
+                self.ui_state.show_preferences = true;
             }
             AppCommand::CreateBox => {
                 self.ui_state.primitive = PrimitiveKind::Box;
@@ -283,6 +291,17 @@ impl eframe::App for ZeroCubeApp {
         if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::O)) {
             self.open_project();
         }
+        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Comma)) {
+            self.ui_state.show_preferences = !self.ui_state.show_preferences;
+        }
+        if !ctx.wants_keyboard_input() {
+            if ctx.input(|i| i.key_pressed(egui::Key::T)) {
+                self.ui_state.show_t_toolbar = !self.ui_state.show_t_toolbar;
+            }
+            if ctx.input(|i| i.key_pressed(egui::Key::N)) {
+                self.ui_state.show_properties = !self.ui_state.show_properties;
+            }
+        }
         if ctx.input(|i| i.key_pressed(egui::Key::Q)) && !self.palette.open {
             self.pie_center = if self.pie_center.is_some() {
                 None
@@ -316,6 +335,13 @@ impl eframe::App for ZeroCubeApp {
                 &mut self.ui_state,
                 tokens,
                 self.last_error.as_deref(),
+                &mut actions,
+            );
+            draw_preferences_window(
+                ctx,
+                &mut self.ui_state,
+                tokens,
+                &self.core_status,
                 &mut actions,
             );
         }
@@ -388,10 +414,16 @@ impl eframe::App for ZeroCubeApp {
                 ui.painter().add(cb);
 
                 let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
+                draw_t_toolbar(ctx, rect, &mut self.ui_state, tokens, &mut actions);
+                if actions.rebuild_active {
+                    self.commit_history();
+                    self.rebuild_active();
+                }
                 if let Some(cmd) = draw_viewport_overlays(
                     ctx,
                     rect,
                     &mut self.camera,
+                    self.ui_state.show_viewcube,
                     &self.core_status,
                     self.last_ipc_ms,
                     tri_count,
