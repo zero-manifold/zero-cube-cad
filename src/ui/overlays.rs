@@ -1,0 +1,289 @@
+//! Bottom timeline, viewport `T` toolbar, ViewCube/status overlays, and radial pie menu.
+
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use glam::Vec3;
+
+use crate::camera::OrbitCamera;
+use crate::commands::AppCommand;
+use crate::icons::draw_viewcube;
+use crate::preferences::LayoutPreset;
+use crate::theme::ThemeTokens;
+
+use super::{PrimitiveKind, UiActions, UiState};
+
+pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeTokens) {
+    if !state.show_timeline {
+        return;
+    }
+    egui::TopBottomPanel::bottom("bottom_timeline")
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_title)
+                .inner_margin(egui::Margin::symmetric(10, 4))
+                .stroke(Stroke::new(1.0_f32, tokens.border)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Home").color(tokens.text_dim));
+                ui.separator();
+                ui.strong("Part1.zcc");
+                ui.separator();
+                ui.label(RichText::new("Timeline:").small().color(tokens.text_dim));
+                let _ = ui.small_button("Origin");
+                let _ = ui.small_button(format!("F1: {}", state.primitive.node_name()));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} | GPL-3.0 | Local-First",
+                            state.workspace.label()
+                        ))
+                        .small()
+                        .color(tokens.text_dim),
+                    );
+                });
+            });
+        });
+}
+
+pub fn draw_t_toolbar(
+    ctx: &egui::Context,
+    rect: egui::Rect,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
+    if !state.show_t_toolbar || state.zen_mode {
+        return;
+    }
+
+    egui::Area::new(egui::Id::new("viewport_t_toolbar"))
+        .fixed_pos(Pos2::new(rect.left() + 10.0, rect.top() + 12.0))
+        .show(ctx, |ui| {
+            egui::Frame::NONE
+                .fill(tokens.bg_panel.gamma_multiply(0.92))
+                .stroke(Stroke::new(1.0_f32, tokens.border))
+                .corner_radius(4.0)
+                .inner_margin(egui::Margin::same(5))
+                .show(ui, |ui| {
+                    ui.set_max_width(48.0);
+                    ui.vertical_centered(|ui| {
+                        ui.label(RichText::new("Tools").size(9.5).color(tokens.text_dim));
+                        ui.separator();
+                        let _ = ui.small_button("Sel").on_hover_text("Select Filter");
+                        let _ = ui
+                            .small_button("Meas")
+                            .on_hover_text("Measure Distance/Area");
+                        let _ = ui.small_button("MBD").on_hover_text("3D Annotations");
+                        let _ = ui.small_button("Sect").on_hover_text("Section View");
+                        let _ = ui.small_button("Snap").on_hover_text("Snap Settings");
+                        ui.separator();
+                        for kind in PrimitiveKind::ALL {
+                            let short = &kind.short_label()[..3];
+                            let selected = state.primitive == kind;
+                            if ui
+                                .selectable_label(selected, short)
+                                .on_hover_text(kind.short_label())
+                                .clicked()
+                            {
+                                state.primitive = kind;
+                                state.show_properties = true;
+                                actions.rebuild_active = true;
+                            }
+                        }
+                    });
+                });
+        });
+
+    // Heads-up View Bar centered at top of viewport when SW3D preset is active
+    if state.layout_preset == LayoutPreset::Sw3d {
+        egui::Area::new(egui::Id::new("sw3d_headsup_bar"))
+            .fixed_pos(Pos2::new(
+                (rect.center().x - 110.0).max(rect.left() + 70.0),
+                rect.top() + 10.0,
+            ))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::symmetric(8, 3))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let _ = ui.small_button("Fit");
+                            let _ = ui.small_button("Section");
+                            let _ = ui.small_button("Shaded");
+                            if ui.small_button("Props").clicked() {
+                                state.show_properties = !state.show_properties;
+                            }
+                        });
+                    });
+            });
+    }
+}
+
+pub fn draw_viewport_overlays(
+    ctx: &egui::Context,
+    rect: egui::Rect,
+    camera: &mut OrbitCamera,
+    show_viewcube: bool,
+    core_status: &str,
+    last_ipc_ms: f64,
+    tri_count: usize,
+) -> Option<AppCommand> {
+    let mut triggered = None;
+
+    // 1. Interactive 3D ViewCube + Mini Navigation Bar (top-right)
+    if show_viewcube {
+        let cube_rect = Rect::from_min_size(
+            Pos2::new(rect.right() - 96.0, rect.top() + 12.0),
+            egui::vec2(82.0, 82.0),
+        );
+        egui::Area::new(egui::Id::new("viewcube_3d"))
+            .fixed_pos(cube_rect.min)
+            .show(ctx, |ui| {
+                let (allocated, _) = ui.allocate_exact_size(cube_rect.size(), egui::Sense::hover());
+                if let Some(cmd) = draw_viewcube(ui, allocated, camera) {
+                    triggered = Some(cmd);
+                }
+            });
+    }
+
+    egui::Area::new(egui::Id::new("viewport_nav_bar"))
+        .fixed_pos(Pos2::new(rect.right() - 42.0, rect.top() + 102.0))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.vertical(|ui| {
+                    if ui.small_button("ISO").on_hover_text("Isometric").clicked() {
+                        triggered = Some(AppCommand::ViewIso);
+                    }
+                    if ui
+                        .small_button("RST")
+                        .on_hover_text("Reset Camera")
+                        .clicked()
+                    {
+                        triggered = Some(AppCommand::ResetCamera);
+                    }
+                    if ui
+                        .small_button("ZEN")
+                        .on_hover_text("Toggle Zen (F12)")
+                        .clicked()
+                    {
+                        triggered = Some(AppCommand::ToggleZen);
+                    }
+                });
+            });
+        });
+
+    // 2. Dynamic XYZ Triad (bottom-left)
+    let origin = egui::pos2(rect.left() + 42.0, rect.bottom() - 56.0);
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("xyz_triad"),
+    ));
+    let len = 24.0_f32;
+    for (axis, color, label) in [
+        (Vec3::X, Color32::from_rgb(235, 75, 75), "X"),
+        (Vec3::Y, Color32::from_rgb(65, 215, 95), "Y"),
+        (Vec3::Z, Color32::from_rgb(70, 145, 245), "Z"),
+    ] {
+        let [dx, dy] = camera.project_axis_2d(axis);
+        let tip = egui::pos2(origin.x + dx * len, origin.y + dy * len);
+        painter.line_segment([origin, tip], Stroke::new(2.0_f32, color));
+        painter.text(
+            egui::pos2(tip.x + dx * 8.0, tip.y + dy * 8.0),
+            egui::Align2::CENTER_CENTER,
+            label,
+            egui::FontId::monospace(10.0),
+            color,
+        );
+    }
+
+    // 3. Live Telemetry HUD (bottom-right)
+    egui::Area::new(egui::Id::new("telemetry_hud"))
+        .fixed_pos(egui::pos2(rect.right() - 295.0, rect.bottom() - 26.0))
+        .show(ctx, |ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{core_status}  |  IPC: {last_ipc_ms:.2} ms  |  Tris: {tri_count}"
+                ))
+                .small()
+                .monospace()
+                .color(Color32::from_rgb(180, 190, 205)),
+            );
+        });
+
+    triggered
+}
+
+/// Radial Pie Menu triggered by `Q` or right-click inside the viewport (`F19`).
+pub fn draw_radial_pie_menu(
+    ctx: &egui::Context,
+    center: Pos2,
+    tokens: ThemeTokens,
+) -> (Option<AppCommand>, bool) {
+    let items: [(&str, AppCommand); 6] = [
+        ("TOP", AppCommand::ViewTop),
+        ("ISO", AppCommand::ViewIso),
+        ("Cylinder", AppCommand::CreateCylinder),
+        ("Sphere", AppCommand::CreateSphere),
+        ("Cone", AppCommand::CreateCone),
+        ("Box", AppCommand::CreateBox),
+    ];
+
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("radial_pie_menu"),
+    ));
+    let radius = 78.0_f32;
+    painter.circle(
+        center,
+        18.0_f32,
+        tokens.bg_prop,
+        Stroke::new(1.5_f32, tokens.accent),
+    );
+
+    let pointer = ctx.pointer_hover_pos();
+    let clicked = ctx.input(|i| i.pointer.primary_clicked());
+    let mut selected = None;
+
+    for (idx, (label, cmd)) in items.iter().enumerate() {
+        let angle = (idx as f32) * (std::f32::consts::TAU / 6.0) - std::f32::consts::FRAC_PI_2;
+        let item_pos = Pos2::new(
+            center.x + angle.cos() * radius,
+            center.y + angle.sin() * radius,
+        );
+        let pill_rect = Rect::from_center_size(item_pos, egui::vec2(74.0, 24.0));
+        let hovered = pointer.is_some_and(|p| pill_rect.contains(p));
+        let bg = if hovered {
+            tokens.accent
+        } else {
+            tokens.bg_prop
+        };
+        let border = if hovered {
+            tokens.accent_bright
+        } else {
+            tokens.border
+        };
+        painter.rect(
+            pill_rect,
+            egui::CornerRadius::same(3),
+            bg,
+            Stroke::new(1.2_f32, border),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            item_pos,
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(11.0),
+            if hovered { Color32::WHITE } else { tokens.text },
+        );
+        if hovered && clicked {
+            selected = Some(*cmd);
+        }
+    }
+
+    let close = selected.is_some()
+        || ctx.input(|i| i.key_pressed(egui::Key::Escape) || (clicked && selected.is_none()));
+    (selected, close)
+}
