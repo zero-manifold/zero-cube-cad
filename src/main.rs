@@ -377,6 +377,7 @@ impl eframe::App for ZeroCubeApp {
             delete_entity: false,
             timeline_changed: false,
             apply_chamfer: false,
+            apply_fillet: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -502,16 +503,30 @@ impl eframe::App for ZeroCubeApp {
                 self.mesh = None;
             }
         }
-        if actions.apply_chamfer {
+        let modify_cmd = if actions.apply_chamfer {
             let edge_idx = self.ui_state.selected_edge_index.unwrap_or(0) % 12;
-            let cmd = Command::ChamferBox {
+            Some(Command::ChamferBox {
                 width: self.ui_state.width,
                 height: self.ui_state.height,
                 depth: self.ui_state.depth,
                 edge_indices: vec![edge_idx],
                 distance: self.ui_state.chamfer_distance,
                 angle_deg: self.ui_state.chamfer_angle,
-            };
+            })
+        } else if actions.apply_fillet {
+            let edge_idx = self.ui_state.selected_edge_index.unwrap_or(0) % 12;
+            Some(Command::FilletBox {
+                width: self.ui_state.width,
+                height: self.ui_state.height,
+                depth: self.ui_state.depth,
+                edge_indices: vec![edge_idx],
+                radius: self.ui_state.fillet_radius,
+                segments: 8,
+            })
+        } else {
+            None
+        };
+        if let Some(cmd) = modify_cmd {
             if let Some(ref mut backend) = self.backend {
                 match backend.execute(cmd) {
                     Ok(reply) => {
