@@ -8,6 +8,7 @@ mod commands;
 mod document;
 mod feature_op;
 mod icons;
+mod mesh_ws;
 mod preferences;
 mod protocol;
 mod sketch_ui;
@@ -169,7 +170,11 @@ impl ZeroCubeApp {
             Ok((snap, _meta)) => {
                 snap.apply_to_ui(&mut self.ui_state);
                 self.commit_history();
-                self.rebuild_active();
+                if let Some(mesh_data) = self.ui_state.mesh_ws.evaluate() {
+                    self.mesh = Some(Arc::new(mesh_data));
+                } else {
+                    self.rebuild_active();
+                }
                 self.last_error = None;
             }
             Err(err) => self.last_error = Some(err),
@@ -337,6 +342,9 @@ impl eframe::App for ZeroCubeApp {
             open_extrude: false,
             open_revolve: false,
             delete_entity: false,
+            import_mesh_requested: false,
+            rebuild_mesh_requested: false,
+            add_mesh_op: None,
         };
 
         if !self.ui_state.zen_mode {
@@ -402,6 +410,38 @@ impl eframe::App for ZeroCubeApp {
         }
         if actions.load_requested {
             self.open_project();
+        }
+        if actions.import_mesh_requested {
+            let path_str = self.ui_state.mesh_ws.import_path.trim().to_string();
+            let path = std::path::Path::new(&path_str);
+            match mesh_ws::import_mesh_file(path) {
+                Ok(payload) => {
+                    let name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("mesh")
+                        .to_string();
+                    self.ui_state.mesh_ws.load_payload(name, payload);
+                    self.ui_state.show_properties = true;
+                    actions.rebuild_mesh_requested = true;
+                    self.last_error = None;
+                }
+                Err(err) => {
+                    self.ui_state.mesh_ws.last_error = Some(err.clone());
+                    self.last_error = Some(err);
+                }
+            }
+        }
+        if let Some(op_kind) = actions.add_mesh_op.take() {
+            self.ui_state.mesh_ws.add_op(op_kind);
+            self.ui_state.show_properties = true;
+            actions.rebuild_mesh_requested = true;
+        }
+        if actions.rebuild_mesh_requested {
+            if let Some(mesh_data) = self.ui_state.mesh_ws.evaluate() {
+                self.mesh = Some(Arc::new(mesh_data));
+                self.commit_history();
+            }
         }
         if actions.open_extrude {
             let id = self.ui_state.active_entity_id.unwrap_or(1);

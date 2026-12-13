@@ -14,6 +14,7 @@ pub use ribbon::draw_top_chrome;
 
 use serde::{Deserialize, Serialize};
 
+use crate::mesh_ws::{MeshOpKind, MeshWorkspaceState};
 use crate::preferences::{LayoutPreset, NavigationScheme, PreferencesTab};
 use crate::theme::ThemeMode;
 
@@ -147,6 +148,7 @@ pub struct UiState {
     pub autosave_enabled: bool,
     pub active_entity_id: Option<u64>,
     pub feature_op_open: bool,
+    pub mesh_ws: MeshWorkspaceState,
 }
 
 impl Default for UiState {
@@ -184,6 +186,7 @@ impl Default for UiState {
             autosave_enabled: false,
             active_entity_id: Some(1),
             feature_op_open: false,
+            mesh_ws: MeshWorkspaceState::default(),
         }
     }
 }
@@ -198,4 +201,7 @@ pub struct UiActions {
     pub open_extrude: bool,
     pub open_revolve: bool,
     pub delete_entity: bool,
+    pub import_mesh_requested: bool,
+    pub rebuild_mesh_requested: bool,
+    pub add_mesh_op: Option<MeshOpKind>,
 }

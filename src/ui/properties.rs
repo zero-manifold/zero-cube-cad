@@ -17,6 +17,161 @@ pub fn draw_properties_panel(
         return;
     }
 
+    if state.workspace == super::WorkspaceKind::Mesh {
+        if let Some(op_id) = state.mesh_ws.selected_op_id {
+            if let Some(op) = state.mesh_ws.ops.iter_mut().find(|o| o.id == op_id) {
+                let mut mesh_changed = false;
+                egui::Window::new(format!("Mesh Op — {}", op.name))
+                    .default_pos([250.0, 158.0])
+                    .default_width(265.0)
+                    .resizable(false)
+                    .collapsible(true)
+                    .show(ctx, |ui| {
+                        use crate::mesh_ws::{MeshDatumPlane, MeshOpKind};
+                        mesh_changed |= ui
+                            .checkbox(&mut op.enabled, "Enabled (Depsgraph)")
+                            .changed();
+                        ui.separator();
+                        match &mut op.kind {
+                            MeshOpKind::Import {
+                                source_name,
+                                triangles,
+                            } => {
+                                ui.label(format!("Source: {source_name}"));
+                                ui.label(format!("Triangles: {triangles}"));
+                            }
+                            MeshOpKind::Transform {
+                                translate,
+                                rotate_deg,
+                                scale,
+                            } => {
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut translate[0])
+                                            .prefix("Tx: ")
+                                            .speed(0.5),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut translate[1])
+                                            .prefix("Ty: ")
+                                            .speed(0.5),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut translate[2])
+                                            .prefix("Tz: ")
+                                            .speed(0.5),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut rotate_deg[2])
+                                            .prefix("Rz°: ")
+                                            .speed(1.0),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(scale)
+                                            .prefix("Scale: ")
+                                            .speed(0.05)
+                                            .range(0.01..=100.0),
+                                    )
+                                    .changed();
+                            }
+                            MeshOpKind::Mirror {
+                                plane,
+                                keep_original,
+                            } => {
+                                ui.horizontal(|ui| {
+                                    for p in
+                                        [MeshDatumPlane::XY, MeshDatumPlane::XZ, MeshDatumPlane::YZ]
+                                    {
+                                        if ui.selectable_label(*plane == p, p.label()).clicked() {
+                                            *plane = p;
+                                            mesh_changed = true;
+                                        }
+                                    }
+                                });
+                                mesh_changed |=
+                                    ui.checkbox(keep_original, "Keep original").changed();
+                            }
+                            MeshOpKind::PatternLinear {
+                                direction,
+                                count,
+                                spacing,
+                            } => {
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(count).prefix("Count: ").range(1..=64),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(spacing)
+                                            .prefix("Spacing: ")
+                                            .speed(0.5),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut direction[0])
+                                            .prefix("Dx: ")
+                                            .speed(0.1),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut direction[1])
+                                            .prefix("Dy: ")
+                                            .speed(0.1),
+                                    )
+                                    .changed();
+                            }
+                            MeshOpKind::PatternCircular {
+                                count, angle_deg, ..
+                            } => {
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(count).prefix("Count: ").range(1..=64),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(angle_deg)
+                                            .prefix("Angle°: ")
+                                            .speed(1.0)
+                                            .range(1.0..=360.0),
+                                    )
+                                    .changed();
+                            }
+                            MeshOpKind::Clean {
+                                weld_tol,
+                                flip_normals,
+                            } => {
+                                mesh_changed |= ui
+                                    .add(
+                                        egui::DragValue::new(weld_tol)
+                                            .prefix("Weld tol: ")
+                                            .speed(0.0001)
+                                            .range(1e-6..=1.0),
+                                    )
+                                    .changed();
+                                mesh_changed |= ui.checkbox(flip_normals, "Flip normals").changed();
+                            }
+                        }
+                    });
+                if mesh_changed {
+                    actions.rebuild_mesh_requested = true;
+                }
+                return;
+            }
+        }
+    }
+
     let node_name = state.primitive.node_name();
     egui::Window::new(format!("Properties — {node_name}"))
         .default_pos([250.0, 158.0])

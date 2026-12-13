@@ -184,6 +184,10 @@ pub fn draw_top_chrome(
                 .stroke(Stroke::new(1.0_f32, tokens.border)),
         )
         .show(ctx, |ui| {
+            if state.workspace == WorkspaceKind::Mesh {
+                draw_mesh_ribbon_groups(ui, state, tokens, actions);
+                return;
+            }
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(state.can_undo, egui::Button::new("Undo"))
@@ -304,6 +308,10 @@ fn draw_ribbon_bar(
                 .stroke(Stroke::new(1.0_f32, tokens.border)),
         )
         .show(ctx, |ui| {
+            if state.workspace == WorkspaceKind::Mesh {
+                draw_mesh_ribbon_groups(ui, state, tokens, actions);
+                return;
+            }
             ui.horizontal(|ui| {
                 // Group: Sketch
                 ribbon_group(ui, "Sketch", tokens, |ui| {
@@ -460,4 +468,90 @@ fn icon_ribbon_btn(
         );
     }
     response.clicked()
+}
+
+fn draw_mesh_ribbon_groups(
+    ui: &mut egui::Ui,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
+    use crate::mesh_ws::{MeshDatumPlane, MeshOpKind, MeshPayload};
+
+    ui.horizontal(|ui| {
+        ribbon_group(ui, "Import Mesh", tokens, |ui| {
+            ui.vertical(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.mesh_ws.import_path)
+                        .hint_text("path/to/model.stl or .obj")
+                        .desired_width(180.0),
+                );
+                ui.horizontal(|ui| {
+                    if ui.small_button("Import STL/OBJ").clicked() {
+                        actions.import_mesh_requested = true;
+                    }
+                    if ui.small_button("Sample Cube").clicked() {
+                        state
+                            .mesh_ws
+                            .load_payload("SampleCube", MeshPayload::sample_box(16.0, 16.0, 16.0));
+                        state.show_properties = true;
+                        actions.rebuild_mesh_requested = true;
+                    }
+                });
+            });
+        });
+
+        let has_mesh = state.mesh_ws.source_mesh.is_some();
+        ribbon_group(ui, "Transform & Datum", tokens, |ui| {
+            ui.add_enabled_ui(has_mesh, |ui| {
+                ui.vertical(|ui| {
+                    if ui.small_button("Move / Scale").clicked() {
+                        actions.add_mesh_op = Some(MeshOpKind::Transform {
+                            translate: [10.0, 0.0, 0.0],
+                            rotate_deg: [0.0, 0.0, 0.0],
+                            scale: 1.0,
+                        });
+                    }
+                    if ui.small_button("Mirror (YZ Datum)").clicked() {
+                        actions.add_mesh_op = Some(MeshOpKind::Mirror {
+                            plane: MeshDatumPlane::YZ,
+                            keep_original: true,
+                        });
+                    }
+                });
+            });
+        });
+
+        ribbon_group(ui, "Pattern", tokens, |ui| {
+            ui.add_enabled_ui(has_mesh, |ui| {
+                ui.vertical(|ui| {
+                    if ui.small_button("Linear Pattern").clicked() {
+                        actions.add_mesh_op = Some(MeshOpKind::PatternLinear {
+                            direction: [1.0, 0.0, 0.0],
+                            count: 3,
+                            spacing: 24.0,
+                        });
+                    }
+                    if ui.small_button("Circular Pattern").clicked() {
+                        actions.add_mesh_op = Some(MeshOpKind::PatternCircular {
+                            axis: [0.0, 0.0, 1.0],
+                            count: 4,
+                            angle_deg: 360.0,
+                        });
+                    }
+                });
+            });
+        });
+
+        ribbon_group(ui, "Repair", tokens, |ui| {
+            ui.add_enabled_ui(has_mesh, |ui| {
+                if ui.small_button("Weld & Clean").clicked() {
+                    actions.add_mesh_op = Some(MeshOpKind::Clean {
+                        weld_tol: 1e-4,
+                        flip_normals: false,
+                    });
+                }
+            });
+        });
+    });
 }
