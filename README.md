@@ -13,6 +13,7 @@ Aplicación CAD paramétrica 3D de escritorio escrita en **Rust** (`eframe` + `w
 
 - **Motor desacoplado (`SidecarBackend`):** ejecuta `zc-server` como proceso independiente (`stdin/stdout` JSON, `< 0.2 ms` de latencia local), evitando recompilar el núcleo geométrico al iterar la UI.
 - **Primitivas paramétricas en vivo:** `Box`, `Cylinder`, `Sphere` y `Cone` (completo o truncado) editables desde el Ribbon, `Properties`, `Ctrl+K` o el *Pie Menu*.
+- **Workspace de Boceto 2D (`Croquis`):** selección de plano (`XY`/`XZ`/`YZ`) con alineación de cámara, herramientas `Line`, `Rect`, `Circle`, `Arc` con *snaps*, colores semánticos/glifos (`H`, `V`, `R`, `D`) y cotas editables en vivo (`.` / `,`).
 - **Viewport 3D (`wgpu`):** sombreado de caras B-Rep, aristas nítidas, grilla de origen, tríada XYZ dinámica y cámara orbital fluida (`órbita`, `paneo`, `zoom`).
 - **ViewCube 3D interactivo:** cubo de orientación en tiempo real con clic directo a `TOP`, `FRT`, `RGT`, `BCK`, `LFT` e `ISO`.
 - **Interfaz industrial (`Slate Dark` / `Light`) y Perfiles (`LayoutPreset`):** barra de menús clásica (`File`, `Edit`, `View`, `Insert`, `Tools`, `Window`, `Help`), ventana de **Preferencias (`Ctrl+,`)** para cambiar entre disposiciones (`In3D`, `SW3D`, `F3D`, `OS3D`, `NX3D`, `B3D`), pestañas de Workspace (`Agentic`, `Croquis`, `Operaciones`, `Superficies`, `Chapa`, `Estructuras`, `Mesh`, `AM (3D Print)`, `CAM`, `Electrical`, `Drawing`, `Render`), barra lateral de herramientas en viewport (**`T`**) y panel `Properties` (**`N`**).

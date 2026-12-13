@@ -485,7 +485,15 @@ fn draw_ribbon_bar(
             ui.horizontal(|ui| {
                 // Group: Sketch
                 ribbon_group(ui, "Sketch", tokens, |ui| {
-                    let _ = icon_ribbon_btn(ui, "2D Sketch", ToolIconKind::Sketch2D, false, tokens);
+                    if icon_ribbon_btn(
+                        ui,
+                        "2D Sketch",
+                        ToolIconKind::Sketch2D,
+                        state.workspace == WorkspaceKind::Sketch,
+                        tokens,
+                    ) {
+                        state.workspace = WorkspaceKind::Sketch;
+                    }
                 });
 
                 // Group: Create
