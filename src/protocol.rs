@@ -136,6 +136,17 @@ pub enum Command {
         depth: f64,
         format: String,
     },
+    FieldPatternBox {
+        width: f64,
+        height: f64,
+        depth: f64,
+        counts: [u32; 3],
+        spacing: [f64; 3],
+        field_kind: String,
+        min_scale: f64,
+        max_scale: f64,
+        threshold: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

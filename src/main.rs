@@ -384,6 +384,7 @@ impl eframe::App for ZeroCubeApp {
             import_step: false,
             export_stl: false,
             export_3mf: false,
+            apply_field_lattice: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -575,6 +576,24 @@ impl eframe::App for ZeroCubeApp {
                 height: self.ui_state.height,
                 depth: self.ui_state.depth,
                 format: fmt.to_string(),
+            })
+        } else if actions.apply_field_lattice {
+            let n = self.ui_state.pattern_count.clamp(2, 6);
+            let sp = self.ui_state.pattern_spacing.max(self.ui_state.width + 2.0);
+            Some(Command::FieldPatternBox {
+                width: (self.ui_state.width * 0.4).max(2.0),
+                height: (self.ui_state.height * 0.4).max(2.0),
+                depth: (self.ui_state.depth * 0.4).max(2.0),
+                counts: [n, n, 1],
+                spacing: [sp, sp, sp],
+                field_kind: if self.ui_state.pattern_circular {
+                    "gyroid".to_string()
+                } else {
+                    "radial".to_string()
+                },
+                min_scale: 0.3,
+                max_scale: 1.0,
+                threshold: 0.1,
             })
         } else {
             None
