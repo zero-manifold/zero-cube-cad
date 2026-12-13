@@ -19,7 +19,7 @@
 ## 2. Reglas de código y licencia
 
 - **Licencia (`GPL-3.0`):** todo código aportado debe ser propio o compatible con GPLv3. Está prohibido copiar código propietario o de licencias incompatibles.
-- **Neutralidad de marcas:** no menciones nombres de software comercial o marcas de terceros en commits, PRs, código ni documentación pública.
+- **Licencia y autoría:** toda contribución debe ser original, seguir la nomenclatura del proyecto y ser compatible con `GPL-3.0`.
 - **Separación `core` / `cad`:** la lógica geométrica B-Rep, booleanas y teselado viven en `zero-cube-core`. `zero-cube-cad` solo gestiona UI, cámara, comandos, estado local y renderizado `wgpu`.
 - **Consistencia visual:** usa los tokens de `src/theme.rs` (`Slate Dark` / `Light`), evita colores fijos fuera de tema y registra acciones nuevas en `src/commands.rs` cuando aplique.
 
