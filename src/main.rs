@@ -6,6 +6,7 @@ mod backend;
 mod camera;
 mod commands;
 mod document;
+mod feature_ghost;
 mod feature_op;
 mod icons;
 mod preferences;
