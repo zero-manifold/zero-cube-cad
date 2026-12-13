@@ -162,6 +162,7 @@ pub struct UiState {
     pub selected_edge_index: Option<usize>,
     pub chamfer_distance: f64,
     pub chamfer_angle: f64,
+    pub fillet_radius: f64,
 }
 
 impl Default for UiState {
@@ -204,6 +205,7 @@ impl Default for UiState {
             selected_edge_index: None,
             chamfer_distance: 2.0,
             chamfer_angle: 45.0,
+            fillet_radius: 2.0,
         }
     }
 }
@@ -220,4 +222,5 @@ pub struct UiActions {
     pub delete_entity: bool,
     pub timeline_changed: bool,
     pub apply_chamfer: bool,
+    pub apply_fillet: bool,
 }

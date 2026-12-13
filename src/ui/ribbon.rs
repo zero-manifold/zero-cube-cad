@@ -364,11 +364,21 @@ fn draw_ribbon_bar(
 
                 // Group: Modify
                 ribbon_group(ui, "Modify", tokens, |ui| {
-                    let _ = icon_ribbon_btn(ui, "Fillet", ToolIconKind::Fillet, false, tokens);
+                    if icon_ribbon_btn(ui, "Fillet", ToolIconKind::Fillet, false, tokens) {
+                        actions.apply_fillet = true;
+                    }
                     ui.vertical(|ui| {
-                        if ui.small_button("Chamfer").clicked() {
-                            actions.apply_chamfer = true;
-                        }
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::DragValue::new(&mut state.fillet_radius)
+                                    .prefix("r:")
+                                    .speed(0.2)
+                                    .range(0.1..=50.0),
+                            );
+                            if ui.small_button("Chamfer").clicked() {
+                                actions.apply_chamfer = true;
+                            }
+                        });
                         ui.horizontal(|ui| {
                             ui.add(
                                 egui::DragValue::new(&mut state.chamfer_distance)
