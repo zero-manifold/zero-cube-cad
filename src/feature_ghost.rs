@@ -300,6 +300,7 @@ mod tests {
     #[test]
     fn extracts_closed_line_loop_and_circle_from_sketch() {
         let mut sketch = SketchState::default();
+        sketch.shapes.clear();
         sketch.shapes.push(SketchShape::Line {
             a: [0.0, 0.0],
             b: [30.0, 0.0],
