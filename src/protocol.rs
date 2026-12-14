@@ -175,6 +175,9 @@ pub enum Command {
         u_samples: u32,
         v_samples: u32,
     },
+    RunCadScript {
+        script_json: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -229,6 +232,13 @@ pub enum CorePayload {
         min_dim_mm: f64,
         overhang_faces: usize,
         warnings: Vec<String>,
+    },
+    CadReport {
+        steps_executed: usize,
+        volume_mm3: f64,
+        mass_g: f64,
+        construction_points: usize,
+        step_bytes: usize,
     },
 }
 
