@@ -85,6 +85,21 @@ impl UnitSystem {
         }
     }
 
+    pub fn scale_from_mm(self) -> f64 {
+        match self {
+            Self::Mmgs | Self::FemMmNs => 1.0,
+            Self::Mks => 0.001,
+            Self::Cgs => 0.1,
+            Self::Ips => 1.0 / 25.4,
+        }
+    }
+
+    pub fn format_length(self, mm: f64) -> String {
+        let val = mm * self.scale_from_mm();
+        let prec = if self == Self::Ips { 3 } else { 2 };
+        format!("{val:.prec$} {}", self.length_unit())
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Mmgs => "MMGS (mm, g, s)",

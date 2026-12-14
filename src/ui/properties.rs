@@ -126,9 +126,12 @@ pub fn draw_properties_panel(
         .collapsible(true)
         .show(ctx, |ui| {
             ui.label(
-                RichText::new(format!("{node_name} > Feature F1"))
-                    .small()
-                    .color(tokens.accent_bright),
+                RichText::new(format!(
+                    "{node_name} > Feature F1 ({})",
+                    state.unit_system.format_length(state.width)
+                ))
+                .small()
+                .color(tokens.accent_bright),
             );
             ui.separator();
 
