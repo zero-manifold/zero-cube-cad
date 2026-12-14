@@ -43,6 +43,9 @@ pub(super) fn draw_export_check_group(
                 if ui.small_button("B-Spline").clicked() {
                     actions.create_bspline_patch = true;
                 }
+                if ui.small_button("SSI Check").clicked() {
+                    actions.run_ssi = true;
+                }
             });
         });
     });

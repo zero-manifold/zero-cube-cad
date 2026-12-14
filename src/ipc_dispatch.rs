@@ -152,6 +152,14 @@ pub(crate) fn dispatch_ribbon_ipc(
             u_samples: 20,
             v_samples: 20,
         })
+    } else if actions.run_ssi {
+        let ra = ui_state.radius.max(3.0);
+        Some(Command::IntersectSurfaces {
+            radius_a: ra,
+            radius_b: ra * 1.4,
+            z_offset: 0.0,
+            step_size: 0.5,
+        })
     } else {
         None
     };
@@ -213,6 +221,17 @@ pub(crate) fn dispatch_ribbon_ipc(
                                     warnings.first().map(String::as_str).unwrap_or("Warn")
                                 )
                             });
+                            out.clear_error = true;
+                        }
+                        CorePayload::SsiCurves {
+                            curves,
+                            max_residual,
+                        } => {
+                            ui_state.picked_label = Some(format!(
+                                "SSI: {} curves (res {:.2e})",
+                                curves.len(),
+                                max_residual
+                            ));
                             out.clear_error = true;
                         }
                         _ => {}
