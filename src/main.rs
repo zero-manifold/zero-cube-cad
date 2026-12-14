@@ -10,6 +10,7 @@ mod document;
 mod drawing;
 mod feature_ghost;
 mod feature_op;
+mod headless;
 mod icons;
 mod ipc_dispatch;
 mod picking;
@@ -788,6 +789,9 @@ impl eframe::App for ZeroCubeApp {
 }
 
 fn main() -> eframe::Result {
+    if let Some(code) = headless::try_run_headless() {
+        std::process::exit(code);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ZeroCubeCAD")
