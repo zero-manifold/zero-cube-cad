@@ -10,6 +10,7 @@ mod document;
 mod drawing;
 mod feature_ghost;
 mod feature_op;
+mod feature_panel;
 mod headless;
 mod icons;
 mod ipc_dispatch;

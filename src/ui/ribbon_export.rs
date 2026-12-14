@@ -1,4 +1,4 @@
-//! Export, Field Lattice, HLR 2D, and DFM Check ribbon group (`[d13]`).
+//! Export, Field Lattice, HLR 2D, and DFM Check ribbon group.
 
 use eframe::egui;
 
