@@ -420,6 +420,8 @@ impl eframe::App for ZeroCubeApp {
             apply_field_lattice: false,
             project_hlr: false,
             check_printability: false,
+            create_torus: false,
+            create_bspline_patch: false,
         };
 
         if !self.ui_state.zen_mode {

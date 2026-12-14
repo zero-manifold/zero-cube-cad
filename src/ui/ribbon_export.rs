@@ -37,6 +37,12 @@ pub(super) fn draw_export_check_group(
                 if ui.small_button("DFM Check").clicked() {
                     actions.check_printability = true;
                 }
+                if ui.small_button("Torus").clicked() {
+                    actions.create_torus = true;
+                }
+                if ui.small_button("B-Spline").clicked() {
+                    actions.create_bspline_patch = true;
+                }
             });
         });
     });

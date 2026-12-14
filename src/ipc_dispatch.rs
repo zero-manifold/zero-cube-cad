@@ -119,6 +119,39 @@ pub(crate) fn dispatch_ribbon_ipc(
             depth: ui_state.depth,
             min_wall_mm: 0.8,
         })
+    } else if actions.create_torus {
+        let major_r = ui_state.radius.max(4.0);
+        let minor_r = (major_r * 0.35).max(1.0);
+        Some(Command::CreateTorus {
+            major_radius: major_r,
+            minor_radius: minor_r,
+            rings: ui_state.rings.max(16),
+            sectors: ui_state.segments.max(24),
+        })
+    } else if actions.create_bspline_patch {
+        let s = ui_state.width.max(10.0) * 0.5;
+        let h = ui_state.depth.max(4.0) * 0.4;
+        let cps = (0..4)
+            .map(|i| {
+                (0..4)
+                    .map(|j| {
+                        let u = (i as f64 / 3.0) * 2.0 - 1.0;
+                        let v = (j as f64 / 3.0) * 2.0 - 1.0;
+                        [u * s, v * s, h * (1.0 - 0.6 * (u * u + v * v))]
+                    })
+                    .collect()
+            })
+            .collect();
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        Some(Command::CreateBSplinePatch {
+            degree_u: 3,
+            degree_v: 3,
+            knots_u: knots.clone(),
+            knots_v: knots,
+            control_points: cps,
+            u_samples: 20,
+            v_samples: 20,
+        })
     } else {
         None
     };
