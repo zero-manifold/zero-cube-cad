@@ -8,7 +8,7 @@ mod ribbon_export;
 mod ribbon_model3d;
 mod ribbon_sketch;
 
-pub use browser::draw_model_browser;
+pub use browser::{draw_agentic_dock, draw_model_browser};
 pub use overlays::{
     draw_bottom_timeline, draw_radial_pie_menu, draw_t_toolbar, draw_viewport_overlays,
 };
@@ -304,6 +304,8 @@ pub struct UiState {
     pub show_origin: bool,
     pub show_agentic: bool,
     pub agentic_prompt: String,
+    pub agentic_active_tool: usize,
+    pub agentic_logs: Vec<String>,
     pub render_settings: RenderSettings,
 }
 
@@ -358,6 +360,11 @@ impl Default for UiState {
             show_origin: true,
             show_agentic: false,
             agentic_prompt: String::new(),
+            agentic_active_tool: 1,
+            agentic_logs: vec![
+                "> zc_mcp ready (proto 0.2)".to_string(),
+                "< esperando instrucciones...".to_string(),
+            ],
             render_settings: RenderSettings::default(),
         }
     }

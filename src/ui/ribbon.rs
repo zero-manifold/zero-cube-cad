@@ -175,24 +175,29 @@ pub fn draw_top_chrome(
                     ui.label("T: Toolbar | N: Properties | Ctrl+,: Preferences");
                 });
 
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(4.0);
+                ui.add_space(12.0);
 
                 let active_top = TopWorkspace::from_workspace(state.workspace);
-                for top in TopWorkspace::ALL {
-                    let selected = active_top == top;
-                    let text = if selected {
-                        RichText::new(top.label())
-                            .strong()
-                            .color(tokens.accent_bright)
-                    } else {
-                        RichText::new(top.label())
-                    };
-                    if ui.selectable_label(selected, text).clicked() && !selected {
-                        state.workspace = top.default_workspace();
-                    }
-                }
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel)
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .show(ui, |ui| {
+                        for top in TopWorkspace::ALL {
+                            let selected = active_top == top;
+                            let text = if selected {
+                                RichText::new(top.label())
+                                    .strong()
+                                    .color(tokens.accent_bright)
+                            } else {
+                                RichText::new(top.label()).color(tokens.text_dim)
+                            };
+                            if ui.selectable_label(selected, text).clicked() && !selected {
+                                state.workspace = top.default_workspace();
+                            }
+                        }
+                    });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
@@ -581,13 +586,23 @@ pub(super) fn icon_ribbon_btn(
             Pos2::new(rect.center().x, rect.top() + 17.0),
             egui::vec2(26.0, 26.0),
         );
-        draw_tool_icon(ui.painter(), icon_rect, kind, tokens.accent_bright);
+        let icon_color = if active || response.hovered() {
+            tokens.accent_bright
+        } else {
+            tokens.text_dim
+        };
+        let label_color = if active || response.hovered() {
+            tokens.text
+        } else {
+            tokens.text_dim
+        };
+        draw_tool_icon(ui.painter(), icon_rect, kind, icon_color);
         ui.painter().text(
             Pos2::new(rect.center().x, rect.bottom() - 10.0),
             egui::Align2::CENTER_CENTER,
             label,
             egui::FontId::proportional(10.5),
-            tokens.text,
+            label_color,
         );
     }
     response.clicked()

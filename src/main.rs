@@ -45,9 +45,9 @@ use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
 use crate::sketch_ui::{draw_reference_planes_3d, draw_sketch_hud_and_canvas, SketchState};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
-    draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
-    draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
-    WorkspaceKind,
+    draw_agentic_dock, draw_bottom_timeline, draw_model_browser, draw_properties_panel,
+    draw_radial_pie_menu, draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind,
+    UiActions, UiState, WorkspaceKind,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -463,6 +463,7 @@ impl eframe::App for ZeroCubeApp {
                 &mut actions,
             );
             draw_bottom_timeline(ctx, &mut self.ui_state, tokens, &mut actions);
+            draw_agentic_dock(ctx, &mut self.ui_state, tokens, &mut actions);
             draw_model_browser(
                 ctx,
                 &mut self.ui_state,

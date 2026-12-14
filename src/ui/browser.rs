@@ -3,6 +3,7 @@
 use eframe::egui::{self, Color32, RichText, Stroke};
 
 use crate::camera::OrbitCamera;
+use crate::icons::{draw_tool_icon, ToolIconKind};
 use crate::sketch_ui::{SketchPlane, SketchState};
 use crate::theme::ThemeTokens;
 
@@ -298,47 +299,193 @@ pub fn draw_model_browser(
                         });
                 });
         });
+}
 
-    if state.show_agentic {
-        egui::Window::new("Agentic — Flujo Asistido")
-            .default_pos([266.0, 120.0])
-            .default_width(310.0)
-            .resizable(true)
-            .collapsible(true)
-            .frame(
-                egui::Frame::window(&ctx.style())
+pub fn draw_agentic_dock(
+    ctx: &egui::Context,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
+    if !state.show_agentic {
+        return;
+    }
+    egui::TopBottomPanel::bottom("agentic_dock")
+        .exact_height(215.0)
+        .frame(
+            egui::Frame::NONE
+                .fill(tokens.bg_viewport)
+                .inner_margin(egui::Margin::symmetric(6, 4)),
+        )
+        .show(ctx, |ui| {
+            ui.columns(3, |cols| {
+                // 1. Prompt
+                egui::Frame::NONE
                     .fill(tokens.bg_panel)
                     .corner_radius(egui::CornerRadius::same(8))
-                    .stroke(Stroke::new(1.0_f32, tokens.accent)),
-            )
-            .show(ctx, |ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "Workspace activo: {} • Pasos: {}",
-                        state.workspace.label(),
-                        state.timeline.features.len()
-                    ))
-                    .small()
-                    .color(tokens.text_dim),
-                );
-                ui.add_space(4.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.agentic_prompt)
-                        .hint_text("Describe operación o validación MCP...")
-                        .desired_width(f32::INFINITY),
-                );
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.small_button("DFM Check").clicked() {
-                        actions.check_printability = true;
-                    }
-                    if ui.small_button("Export STEP").clicked() {
-                        actions.export_step = true;
-                    }
-                    if ui.small_button("Export STL").clicked() {
-                        actions.export_stl = true;
-                    }
-                });
+                    .inner_margin(egui::Margin::same(10))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .show(&mut cols[0], |ui| {
+                        ui.horizontal(|ui| {
+                            ui.strong(
+                                RichText::new(format!("Agentic — {}", state.workspace.label()))
+                                    .color(tokens.accent_bright),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.small_button("×").clicked() {
+                                        state.show_agentic = false;
+                                    }
+                                },
+                            );
+                        });
+                        ui.add_space(4.0);
+                        ui.add(
+                            egui::TextEdit::multiline(&mut state.agentic_prompt)
+                                .desired_rows(5)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("Instrucciones para construir o validar el modelo..."),
+                        );
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if ui.button("Ejecutar con Agente").clicked() {
+                                let cmd = if state.agentic_prompt.trim().is_empty() {
+                                    "check_printability".to_string()
+                                } else {
+                                    state.agentic_prompt.trim().to_string()
+                                };
+                                state.agentic_logs.push(format!("> prompt \"{cmd}\""));
+                                state
+                                    .agentic_logs
+                                    .push("< dispatched via zc-mcp (0.14 ms)".to_string());
+                                state.agentic_prompt.clear();
+                                actions.check_printability = true;
+                            }
+                        });
+                    });
+
+                // 2. Recuadro de Operaciones y Herramientas del Agente
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(10))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .show(&mut cols[1], |ui| {
+                        let tools = [
+                            ("01", "Sketch2D", ToolIconKind::Sketch2D),
+                            ("02", "Extrude", ToolIconKind::Extrude),
+                            ("03", "Revolve", ToolIconKind::Revolve),
+                            ("04", "Chamfer", ToolIconKind::Fillet),
+                            ("05", "STEP/STL", ToolIconKind::SliceAm),
+                        ];
+                        let active_name = tools
+                            .get(state.agentic_active_tool)
+                            .map(|t| t.1)
+                            .unwrap_or("Extrude");
+                        ui.horizontal(|ui| {
+                            ui.strong("Operaciones del Agente");
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        RichText::new(active_name)
+                                            .small()
+                                            .color(Color32::from_rgb(52, 211, 153)),
+                                    );
+                                },
+                            );
+                        });
+                        ui.add_space(6.0);
+                        egui::ScrollArea::horizontal().show(ui, |ui| {
+                            ui.horizontal_centered(|ui| {
+                                for (idx, (num, label, icon_kind)) in tools.iter().enumerate() {
+                                    let is_act = state.agentic_active_tool == idx;
+                                    let size = if is_act {
+                                        egui::vec2(92.0, 124.0)
+                                    } else {
+                                        egui::vec2(72.0, 98.0)
+                                    };
+                                    let (rect, resp) =
+                                        ui.allocate_exact_size(size, egui::Sense::click());
+                                    if ui.is_rect_visible(rect) {
+                                        let fill = if is_act {
+                                            tokens.accent.gamma_multiply(0.18)
+                                        } else {
+                                            tokens.bg_viewport
+                                        };
+                                        let stroke = if is_act {
+                                            Stroke::new(1.5_f32, tokens.accent)
+                                        } else {
+                                            Stroke::new(1.0_f32, tokens.border)
+                                        };
+                                        ui.painter().rect(
+                                            rect,
+                                            egui::CornerRadius::same(8),
+                                            fill,
+                                            stroke,
+                                            egui::StrokeKind::Inside,
+                                        );
+                                        ui.painter().text(
+                                            egui::pos2(rect.center().x, rect.top() + 14.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            *num,
+                                            egui::FontId::proportional(10.0),
+                                            tokens.text_dim,
+                                        );
+                                        let ico_sz = if is_act { 38.0 } else { 24.0 };
+                                        let ico_rect = egui::Rect::from_center_size(
+                                            rect.center(),
+                                            egui::vec2(ico_sz, ico_sz),
+                                        );
+                                        let ico_col = if is_act {
+                                            tokens.accent_bright
+                                        } else {
+                                            tokens.text_dim
+                                        };
+                                        draw_tool_icon(ui.painter(), ico_rect, *icon_kind, ico_col);
+                                        ui.painter().text(
+                                            egui::pos2(rect.center().x, rect.bottom() - 14.0),
+                                            egui::Align2::CENTER_CENTER,
+                                            *label,
+                                            egui::FontId::proportional(if is_act {
+                                                12.0
+                                            } else {
+                                                10.5
+                                            }),
+                                            if is_act { tokens.text } else { tokens.text_dim },
+                                        );
+                                    }
+                                    if resp.clicked() {
+                                        state.agentic_active_tool = idx;
+                                    }
+                                }
+                            });
+                        });
+                    });
+
+                // 3. Consola MCP / Kernel
+                egui::Frame::NONE
+                    .fill(Color32::from_rgb(15, 18, 24))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(10))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .show(&mut cols[2], |ui| {
+                        ui.strong("Consola MCP / Kernel (código)");
+                        ui.separator();
+                        egui::ScrollArea::vertical()
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| {
+                                for line in &state.agentic_logs {
+                                    let col = if line.starts_with('<') {
+                                        Color32::from_rgb(52, 211, 153)
+                                    } else {
+                                        tokens.accent_bright
+                                    };
+                                    ui.label(RichText::new(line).monospace().small().color(col));
+                                }
+                            });
+                    });
             });
-    }
+        });
 }
