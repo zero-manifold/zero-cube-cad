@@ -120,6 +120,7 @@ impl SketchShape {
 
 pub struct SketchState {
     pub plane: SketchPlane,
+    pub awaiting_plane: bool,
     pub tool: SketchTool,
     pub grid_snap: bool,
     pub construction_mode: bool,
@@ -135,26 +136,15 @@ impl Default for SketchState {
     fn default() -> Self {
         Self {
             plane: SketchPlane::Xy,
+            awaiting_plane: true,
             tool: SketchTool::Line,
             grid_snap: true,
             construction_mode: false,
             px_per_mm: 8.0,
-            shapes: vec![
-                SketchShape::Line {
-                    a: [-10.0, -5.0],
-                    b: [10.0, -5.0],
-                    glyphs: vec![ConstraintGlyph::Horizontal, ConstraintGlyph::Dimension],
-                    has_dim: true,
-                },
-                SketchShape::Circle {
-                    center: [0.0, 6.0],
-                    radius: 4.0,
-                    has_dim: false,
-                },
-            ],
+            shapes: Vec::new(),
             pending_pts: Vec::new(),
-            selected: Some(0),
-            dim_input: "20.0".to_string(),
+            selected: None,
+            dim_input: String::new(),
             conflict: false,
         }
     }
@@ -695,6 +685,145 @@ impl SketchState {
     }
 }
 
+pub fn draw_reference_planes_3d(
+    ctx: &egui::Context,
+    rect: Rect,
+    camera: &OrbitCamera,
+    awaiting_plane: bool,
+    active_plane: SketchPlane,
+    tokens: ThemeTokens,
+) -> Option<SketchPlane> {
+    let mut picked = None;
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Middle,
+        egui::Id::new("ref_planes_3d"),
+    ));
+    let s = 18.0_f32;
+    let specs = [
+        (
+            SketchPlane::Xy,
+            "Planta (XY)",
+            [
+                glam::Vec3::new(-s, -s, 0.0),
+                glam::Vec3::new(s, -s, 0.0),
+                glam::Vec3::new(s, s, 0.0),
+                glam::Vec3::new(-s, s, 0.0),
+            ],
+            Color32::from_rgb(56, 189, 248),
+        ),
+        (
+            SketchPlane::Xz,
+            "Alzado (XZ)",
+            [
+                glam::Vec3::new(-s, 0.0, -s),
+                glam::Vec3::new(s, 0.0, -s),
+                glam::Vec3::new(s, 0.0, s),
+                glam::Vec3::new(-s, 0.0, s),
+            ],
+            Color32::from_rgb(251, 146, 60),
+        ),
+        (
+            SketchPlane::Yz,
+            "Vista lateral (YZ)",
+            [
+                glam::Vec3::new(0.0, -s, -s),
+                glam::Vec3::new(0.0, s, -s),
+                glam::Vec3::new(0.0, s, s),
+                glam::Vec3::new(0.0, -s, s),
+            ],
+            Color32::from_rgb(129, 140, 248),
+        ),
+    ];
+
+    let pointer = ctx.pointer_hover_pos();
+    let clicked = ctx.input(|i| i.pointer.primary_clicked());
+
+    for (pl, name, corners, col) in specs {
+        let proj: Vec<Pos2> = corners
+            .iter()
+            .filter_map(|&c| camera.project_world(c, rect))
+            .collect();
+        if proj.len() != 4 {
+            continue;
+        }
+        let label_pos = proj[3];
+        let hovered = awaiting_plane
+            && pointer.is_some_and(|p| {
+                p.distance(label_pos) < 55.0
+                    || point_in_quad(p, [proj[0], proj[1], proj[2], proj[3]])
+            });
+        let alpha_fill = if hovered {
+            42
+        } else if awaiting_plane {
+            22
+        } else if pl == active_plane {
+            16
+        } else {
+            10
+        };
+        let fill = Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), alpha_fill);
+        let stroke_w = if hovered { 2.0_f32 } else { 1.1_f32 };
+        painter.add(egui::Shape::convex_polygon(
+            proj.clone(),
+            fill,
+            Stroke::new(stroke_w, col),
+        ));
+        painter.text(
+            label_pos + egui::vec2(6.0, -6.0),
+            egui::Align2::LEFT_BOTTOM,
+            name,
+            egui::FontId::proportional(if awaiting_plane { 12.0 } else { 10.5 }),
+            col,
+        );
+        if hovered && clicked && picked.is_none() {
+            picked = Some(pl);
+        }
+    }
+
+    if awaiting_plane {
+        egui::Area::new(egui::Id::new("sketch_plane_prompt"))
+            .fixed_pos(Pos2::new(rect.center().x - 220.0, rect.top() + 14.0))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .stroke(Stroke::new(1.5_f32, tokens.accent))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.strong("Elige un plano de croquis:");
+                            for (lbl, pl) in [
+                                ("Planta (XY)", SketchPlane::Xy),
+                                ("Alzado (XZ)", SketchPlane::Xz),
+                                ("Vista lateral (YZ)", SketchPlane::Yz),
+                            ] {
+                                if ui.button(lbl).clicked() {
+                                    picked = Some(pl);
+                                }
+                            }
+                        });
+                    });
+            });
+    }
+    picked
+}
+
+fn point_in_quad(p: Pos2, q: [Pos2; 4]) -> bool {
+    let mut pos = 0;
+    let mut neg = 0;
+    for i in 0..4 {
+        let a = q[i];
+        let b = q[(i + 1) % 4];
+        let cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        if cross > 0.0 {
+            pos += 1;
+        } else if cross < 0.0 {
+            neg += 1;
+        }
+    }
+    pos == 4 || neg == 4
+}
+
 pub fn draw_sketch_hud_and_canvas(
     ctx: &egui::Context,
     rect: Rect,
@@ -702,6 +831,9 @@ pub fn draw_sketch_hud_and_canvas(
     _camera: &mut OrbitCamera,
     tokens: ThemeTokens,
 ) -> bool {
+    if sketch.awaiting_plane {
+        return false;
+    }
     let finish_sketch = false;
 
     let painter = ctx.layer_painter(egui::LayerId::new(
@@ -727,17 +859,55 @@ pub fn draw_sketch_hud_and_canvas(
     // Origin marker
     painter.circle_stroke(origin, 5.0_f32, Stroke::new(1.5_f32, tokens.accent_bright));
 
-    // Handle clicks in canvas (outside HUD)
+    // Handle clicks in canvas
     if let Some(pointer) = ctx.pointer_hover_pos() {
-        let in_canvas = rect.contains(pointer) && pointer.y > rect.top() + 52.0;
+        let in_canvas = rect.contains(pointer) && pointer.y > rect.top() + 4.0;
         if in_canvas {
             let (snapped, hv_hint) = sketch.snap_point(to_sketch(pointer));
             let snap_pos = to_screen(snapped);
             painter.circle_stroke(
                 snap_pos,
-                4.0_f32,
-                Stroke::new(1.2_f32, Color32::from_rgb(250, 204, 21)),
+                4.5_f32,
+                Stroke::new(1.4_f32, Color32::from_rgb(250, 204, 21)),
             );
+
+            // Live preview from first clicked point to current cursor
+            if let Some(&p0) = sketch.pending_pts.first() {
+                let s0 = to_screen(p0);
+                let prev_stroke = Stroke::new(1.5_f32, Color32::from_rgb(96, 165, 250));
+                match sketch.tool {
+                    SketchTool::Line | SketchTool::Slot => {
+                        painter.line_segment([s0, snap_pos], prev_stroke);
+                    }
+                    SketchTool::Rectangle => {
+                        let min_x = s0.x.min(snap_pos.x);
+                        let max_x = s0.x.max(snap_pos.x);
+                        let min_y = s0.y.min(snap_pos.y);
+                        let max_y = s0.y.max(snap_pos.y);
+                        painter.rect_stroke(
+                            Rect::from_min_max(Pos2::new(min_x, min_y), Pos2::new(max_x, max_y)),
+                            0.0,
+                            prev_stroke,
+                            egui::StrokeKind::Middle,
+                        );
+                    }
+                    SketchTool::Circle | SketchTool::Arc | SketchTool::Polygon => {
+                        let r_mm = (snapped[0] - p0[0]).hypot(snapped[1] - p0[1]).max(0.5);
+                        painter.circle_stroke(s0, (r_mm as f32) * scale, prev_stroke);
+                    }
+                    SketchTool::Ellipse => {
+                        let rx = ((snapped[0] - p0[0]).abs().max(2.0) as f32) * scale;
+                        let ry = ((snapped[1] - p0[1]).abs().max(1.0) as f32) * scale;
+                        painter.rect_stroke(
+                            Rect::from_center_size(s0, egui::vec2(rx * 2.0, ry * 2.0)),
+                            0.0,
+                            prev_stroke,
+                            egui::StrokeKind::Middle,
+                        );
+                    }
+                    SketchTool::Select => {}
+                }
+            }
 
             if ctx.input(|i| i.pointer.primary_clicked()) {
                 match sketch.tool {

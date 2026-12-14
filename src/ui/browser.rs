@@ -3,13 +3,15 @@
 use eframe::egui::{self, Color32, RichText, Stroke};
 
 use crate::camera::OrbitCamera;
+use crate::sketch_ui::{SketchPlane, SketchState};
 use crate::theme::ThemeTokens;
 
-use super::{UiActions, UiState};
+use super::{MaterialKind, UiActions, UiState, WorkspaceKind};
 
 pub fn draw_model_browser(
     ctx: &egui::Context,
     state: &mut UiState,
+    sketch: &mut SketchState,
     camera: &mut OrbitCamera,
     tokens: ThemeTokens,
     actions: &mut UiActions,
@@ -63,6 +65,75 @@ pub fn draw_model_browser(
                             )
                             .default_open(true)
                             .show(ui, |ui| {
+                                egui::CollapsingHeader::new(RichText::new("Historial").small())
+                                    .default_open(false)
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "Operaciones: {}",
+                                                state.timeline.features.len()
+                                            ))
+                                            .small()
+                                            .color(tokens.text_dim),
+                                        );
+                                    });
+
+                                egui::CollapsingHeader::new(RichText::new("Anotaciones").small())
+                                    .default_open(false)
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new("Sin anotaciones 3D")
+                                                .small()
+                                                .color(tokens.text_dim),
+                                        );
+                                    });
+
+                                egui::CollapsingHeader::new(RichText::new("Fórmulas (fx)").small())
+                                    .default_open(false)
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new("Sin variables globales")
+                                                .small()
+                                                .color(tokens.text_dim),
+                                        );
+                                    });
+
+                                egui::CollapsingHeader::new(
+                                    RichText::new(format!("Material: {}", state.material.label()))
+                                        .small(),
+                                )
+                                .default_open(false)
+                                .show(ui, |ui| {
+                                    for mat in [
+                                        MaterialKind::Aluminum6061,
+                                        MaterialKind::PlaMatte,
+                                        MaterialKind::Steel1045,
+                                    ] {
+                                        ui.selectable_value(&mut state.material, mat, mat.label());
+                                    }
+                                });
+
+                                egui::CollapsingHeader::new(
+                                    RichText::new("Planos de referencia").small(),
+                                )
+                                .default_open(true)
+                                .show(ui, |ui| {
+                                    for (lbl, pl) in [
+                                        ("Alzado (XZ)", SketchPlane::Xz),
+                                        ("Planta (XY)", SketchPlane::Xy),
+                                        ("Vista lateral (YZ)", SketchPlane::Yz),
+                                    ] {
+                                        let selected = state.workspace == WorkspaceKind::Sketch
+                                            && !sketch.awaiting_plane
+                                            && sketch.plane == pl;
+                                        if ui.selectable_label(selected, lbl).clicked() {
+                                            sketch.plane = pl;
+                                            sketch.awaiting_plane = false;
+                                            pl.align_camera(camera);
+                                        }
+                                    }
+                                });
+
                                 egui::CollapsingHeader::new(
                                     RichText::new("Configuración del documento").small(),
                                 )
@@ -80,14 +151,6 @@ pub fn draw_model_browser(
                                         RichText::new("Precisión: 0.00 mm, 0.0°")
                                             .small()
                                             .color(tokens.text_dim),
-                                    );
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "Material: {}",
-                                            state.material.label()
-                                        ))
-                                        .small()
-                                        .color(tokens.text_dim),
                                     );
                                 });
 
@@ -113,8 +176,11 @@ pub fn draw_model_browser(
                                 egui::CollapsingHeader::new(RichText::new("Origen").small())
                                     .default_open(false)
                                     .show(ui, |ui| {
-                                        ui.checkbox(&mut state.show_origin, "Mostrar Origen");
-                                        for axis in ["O", "X", "Y", "Z", "XY", "XZ", "YZ"] {
+                                        ui.checkbox(
+                                            &mut state.show_origin,
+                                            "Mostrar Origen/Planos",
+                                        );
+                                        for axis in ["O", "X", "Y", "Z"] {
                                             if matches(axis) {
                                                 ui.label(
                                                     RichText::new(format!("  • {axis}"))

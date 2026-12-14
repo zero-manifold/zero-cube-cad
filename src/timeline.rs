@@ -85,32 +85,11 @@ pub struct TimelineState {
 
 impl Default for TimelineState {
     fn default() -> Self {
-        let features = vec![
-            TimelineFeature {
-                id: 1,
-                name: "Sketch1".to_string(),
-                suppressed: false,
-                kind: TimelineFeatureKind::Sketch {
-                    plane: "XY".to_string(),
-                    width: 20.0,
-                    height: 15.0,
-                },
-            },
-            TimelineFeature {
-                id: 2,
-                name: "Extrude1".to_string(),
-                suppressed: false,
-                kind: TimelineFeatureKind::Extrude {
-                    distance: 10.0,
-                    symmetric: false,
-                },
-            },
-        ];
         Self {
-            rollback_index: features.len(),
-            selected_id: Some(2),
-            next_id: 3,
-            features,
+            rollback_index: 0,
+            selected_id: None,
+            next_id: 1,
+            features: Vec::new(),
         }
     }
 }

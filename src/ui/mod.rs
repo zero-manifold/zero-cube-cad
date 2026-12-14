@@ -345,7 +345,7 @@ impl Default for UiState {
             accent_follows_tab: true,
             agentic_auto_validate_am: true,
             autosave_enabled: false,
-            active_entity_id: Some(1),
+            active_entity_id: None,
             feature_op_open: false,
             timeline: TimelineState::default(),
             picked_label: None,
