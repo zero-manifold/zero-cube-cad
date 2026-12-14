@@ -403,8 +403,8 @@ impl eframe::App for ZeroCubeApp {
 
         let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode)
             .with_workspace_accent(self.ui_state.workspace, self.ui_state.accent_follows_tab);
-        if (ctx.pixels_per_point() - self.ui_state.ui_scale).abs() > 0.01 {
-            ctx.set_pixels_per_point(self.ui_state.ui_scale);
+        if (ctx.zoom_factor() - self.ui_state.ui_scale).abs() > 0.01 {
+            ctx.set_zoom_factor(self.ui_state.ui_scale);
         }
         let mut actions = UiActions {
             rebuild_active: false,
