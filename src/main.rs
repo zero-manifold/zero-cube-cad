@@ -13,6 +13,7 @@ mod feature_op;
 mod headless;
 mod icons;
 mod ipc_dispatch;
+mod navigation;
 mod picking;
 mod preferences;
 mod protocol;
@@ -247,9 +248,10 @@ impl ZeroCubeApp {
                 self.ui_state.show_t_toolbar = !self.ui_state.show_t_toolbar;
             }
             AppCommand::ToggleTheme => {
-                self.ui_state.theme_mode = match self.ui_state.theme_mode {
-                    ThemeMode::Dark => ThemeMode::Light,
-                    ThemeMode::Light => ThemeMode::Dark,
+                self.ui_state.theme_mode = if self.ui_state.theme_mode.is_dark() {
+                    ThemeMode::Light
+                } else {
+                    ThemeMode::Dark
                 };
                 ThemeTokens::for_mode(self.ui_state.theme_mode)
                     .apply(ctx, self.ui_state.theme_mode);
@@ -398,7 +400,11 @@ impl eframe::App for ZeroCubeApp {
             .sync_entity_alive(self.ui_state.active_entity_id);
         self.ui_state.feature_op_open = self.feature_op.is_open();
 
-        let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode);
+        let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode)
+            .with_workspace_accent(self.ui_state.workspace, self.ui_state.accent_follows_tab);
+        if (ctx.pixels_per_point() - self.ui_state.ui_scale).abs() > 0.01 {
+            ctx.set_pixels_per_point(self.ui_state.ui_scale);
+        }
         let mut actions = UiActions {
             rebuild_active: false,
             theme_changed: false,
@@ -424,12 +430,15 @@ impl eframe::App for ZeroCubeApp {
             create_torus: false,
             create_bspline_patch: false,
             run_ssi: false,
+            finish_sketch: false,
         };
 
         if !self.ui_state.zen_mode {
             draw_top_chrome(
                 ctx,
                 &mut self.ui_state,
+                &mut self.sketch,
+                &mut self.camera,
                 tokens,
                 &self.core_status,
                 &mut actions,
@@ -702,21 +711,14 @@ impl eframe::App for ZeroCubeApp {
                         }
                     }
 
-                    if !gizmo_busy
-                        && (response.dragged_by(egui::PointerButton::Middle)
-                            || response.dragged_by(egui::PointerButton::Primary))
-                    {
-                        let delta = response.drag_delta();
-                        if ui.input(|i| i.modifiers.shift) {
-                            self.camera.pan(delta.x, delta.y);
-                        } else {
-                            self.camera.orbit(-delta.x * 0.008, delta.y * 0.008);
-                        }
-                    }
-
-                    let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-                    if scroll.abs() > 0.0 && response.hovered() {
-                        self.camera.zoom(1.0 - (scroll * 0.0015).clamp(-0.3, 0.3));
+                    if !gizmo_busy {
+                        navigation::apply_viewport_navigation(
+                            ui,
+                            &response,
+                            &mut self.camera,
+                            self.ui_state.navigation_scheme,
+                            self.ui_state.invert_zoom,
+                        );
                     }
 
                     let mesh = self
@@ -747,14 +749,15 @@ impl eframe::App for ZeroCubeApp {
                         self.commit_history();
                         self.rebuild_active();
                     }
-                    if self.ui_state.workspace == WorkspaceKind::Sketch
-                        && draw_sketch_hud_and_canvas(
-                            ctx,
-                            rect,
-                            &mut self.sketch,
-                            &mut self.camera,
-                            tokens,
-                        )
+                    if actions.finish_sketch
+                        || (self.ui_state.workspace == WorkspaceKind::Sketch
+                            && draw_sketch_hud_and_canvas(
+                                ctx,
+                                rect,
+                                &mut self.sketch,
+                                &mut self.camera,
+                                tokens,
+                            ))
                     {
                         self.ui_state.workspace = WorkspaceKind::Model3D;
                     }

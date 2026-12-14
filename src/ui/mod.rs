@@ -5,6 +5,7 @@ mod overlays;
 mod properties;
 mod ribbon;
 mod ribbon_export;
+mod ribbon_sketch;
 
 pub use browser::draw_model_browser;
 pub use overlays::{
@@ -15,7 +16,8 @@ pub use ribbon::draw_top_chrome;
 
 use serde::{Deserialize, Serialize};
 
-use crate::preferences::{LayoutPreset, NavigationScheme, PreferencesTab};
+use crate::navigation::{NavigationScheme, UnitSystem};
+use crate::preferences::{LayoutPreset, PreferencesTab};
 use crate::theme::ThemeMode;
 use crate::timeline::TimelineState;
 
@@ -155,8 +157,11 @@ pub struct UiState {
     pub show_timeline: bool,
     pub language: String,
     pub units: String,
+    pub unit_system: UnitSystem,
     pub navigation_scheme: NavigationScheme,
     pub invert_zoom: bool,
+    pub ui_scale: f32,
+    pub accent_follows_tab: bool,
     pub agentic_auto_validate_am: bool,
     pub autosave_enabled: bool,
     pub active_entity_id: Option<u64>,
@@ -202,8 +207,11 @@ impl Default for UiState {
             show_timeline: true,
             language: "Español".to_string(),
             units: "mm".to_string(),
-            navigation_scheme: NavigationScheme::ClassicCad,
+            unit_system: UnitSystem::Mmgs,
+            navigation_scheme: NavigationScheme::Cad,
             invert_zoom: false,
+            ui_scale: 1.0,
+            accent_follows_tab: true,
             agentic_auto_validate_am: true,
             autosave_enabled: false,
             active_entity_id: Some(1),
@@ -247,4 +255,5 @@ pub struct UiActions {
     pub create_torus: bool,
     pub create_bspline_patch: bool,
     pub run_ssi: bool,
+    pub finish_sketch: bool,
 }

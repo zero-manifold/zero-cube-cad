@@ -6,6 +6,7 @@ use glam::Vec3;
 use crate::camera::OrbitCamera;
 use crate::commands::AppCommand;
 use crate::icons::draw_viewcube;
+use crate::navigation::{NavigationScheme, UnitSystem};
 use crate::preferences::LayoutPreset;
 use crate::theme::ThemeTokens;
 
@@ -88,13 +89,31 @@ pub fn draw_bottom_timeline(
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{} | GPL-3.0 | Local-First",
-                            state.workspace.label()
-                        ))
-                        .small()
-                        .color(tokens.text_dim),
+                        RichText::new(format!("{} | GPL-3.0", state.workspace.label()))
+                            .small()
+                            .color(tokens.text_dim),
                     );
+                    egui::ComboBox::from_id_salt("status_units")
+                        .width(68.0)
+                        .selected_text(state.unit_system.code())
+                        .show_ui(ui, |ui| {
+                            for u in UnitSystem::ALL {
+                                if ui
+                                    .selectable_value(&mut state.unit_system, u, u.label())
+                                    .clicked()
+                                {
+                                    state.units = u.length_unit().to_string();
+                                }
+                            }
+                        });
+                    egui::ComboBox::from_id_salt("status_nav")
+                        .width(96.0)
+                        .selected_text(state.navigation_scheme.short_name())
+                        .show_ui(ui, |ui| {
+                            for nav in NavigationScheme::ALL {
+                                ui.selectable_value(&mut state.navigation_scheme, nav, nav.label());
+                            }
+                        });
                 });
             });
         });

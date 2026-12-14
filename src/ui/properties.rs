@@ -17,13 +17,15 @@ pub fn draw_properties_panel(
         return;
     }
 
-    let right_x = (ctx.screen_rect().right() - 275.0).max(310.0);
+    let screen = ctx.screen_rect();
+    let right_x = (screen.right() - 270.0).max(screen.left() + 220.0);
+    let feat_y = (screen.bottom() - 250.0).max(screen.top() + 180.0);
     let node_name = state.primitive.node_name();
     if let Some(sel_id) = state.timeline.selected_id {
         if let Some(feat) = state.timeline.features.iter_mut().find(|f| f.id == sel_id) {
             let mut tl_changed = false;
             egui::Window::new(format!("Feature History — {}", feat.name))
-                .default_pos([right_x, 420.0])
+                .default_pos([right_x, feat_y])
                 .default_width(255.0)
                 .resizable(false)
                 .collapsible(true)
