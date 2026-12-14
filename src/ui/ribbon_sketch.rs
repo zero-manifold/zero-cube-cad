@@ -62,6 +62,20 @@ pub(super) fn draw_sketch_ribbon(
                 if ui.small_button("V").on_hover_text("Vertical").clicked() {
                     sketch.apply_constraint_glyph(ConstraintGlyph::Vertical);
                 }
+                if ui
+                    .small_button("Mirror")
+                    .on_hover_text("Simetría eje Y")
+                    .clicked()
+                {
+                    sketch.mirror_all_x();
+                }
+                if ui
+                    .small_button("LinPat")
+                    .on_hover_text("Patrón lineal +15 mm (×3)")
+                    .clicked()
+                {
+                    sketch.linear_pattern_selected(15.0, 3);
+                }
                 if ui.small_button("Clear").clicked() {
                     sketch.shapes.clear();
                     sketch.pending_pts.clear();

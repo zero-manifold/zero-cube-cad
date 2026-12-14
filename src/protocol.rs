@@ -206,6 +206,14 @@ pub enum Command {
         open_face_indices: Vec<usize>,
         thickness: f64,
     },
+    SketchOp2D {
+        op: String,
+        segments: Vec<[f64; 4]>,
+        param: f64,
+        vec_a: [f64; 2],
+        vec_b: [f64; 2],
+        count: usize,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -273,6 +281,9 @@ pub enum CorePayload {
     SsiCurves {
         curves: Vec<Vec<[f64; 3]>>,
         max_residual: f64,
+    },
+    SketchSegments {
+        segments: Vec<[f64; 4]>,
     },
 }
 
