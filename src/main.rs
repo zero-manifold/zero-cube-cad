@@ -423,6 +423,7 @@ impl eframe::App for ZeroCubeApp {
             check_printability: false,
             create_torus: false,
             create_bspline_patch: false,
+            run_ssi: false,
         };
 
         if !self.ui_state.zen_mode {

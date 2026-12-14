@@ -246,4 +246,5 @@ pub struct UiActions {
     pub check_printability: bool,
     pub create_torus: bool,
     pub create_bspline_patch: bool,
+    pub run_ssi: bool,
 }

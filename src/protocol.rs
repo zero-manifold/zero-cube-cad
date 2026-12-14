@@ -178,6 +178,12 @@ pub enum Command {
     RunCadScript {
         script_json: String,
     },
+    IntersectSurfaces {
+        radius_a: f64,
+        radius_b: f64,
+        z_offset: f64,
+        step_size: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -239,6 +245,10 @@ pub enum CorePayload {
         mass_g: f64,
         construction_points: usize,
         step_bytes: usize,
+    },
+    SsiCurves {
+        curves: Vec<Vec<[f64; 3]>>,
+        max_residual: f64,
     },
 }
 
