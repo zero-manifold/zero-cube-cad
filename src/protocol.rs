@@ -184,6 +184,20 @@ pub enum Command {
         z_offset: f64,
         step_size: f64,
     },
+    ChamferActive {
+        edge_indices: Vec<usize>,
+        distance: f64,
+        angle_deg: f64,
+    },
+    FilletActive {
+        edge_indices: Vec<usize>,
+        radius: f64,
+        segments: u32,
+    },
+    ShellActive {
+        open_face_indices: Vec<usize>,
+        thickness: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
