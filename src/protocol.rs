@@ -72,6 +72,8 @@ pub enum Command {
         points: Vec<[f64; 2]>,
         distance: f64,
         symmetric: bool,
+        #[serde(default)]
+        operation: Option<String>,
     },
     RevolveProfile {
         points: Vec<[f64; 2]>,

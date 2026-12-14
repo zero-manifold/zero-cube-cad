@@ -491,10 +491,16 @@ impl eframe::App for ZeroCubeApp {
                                         symmetric,
                                     },
                                 );
+                                let op_str = match op.operation {
+                                    crate::feature_op::BooleanMode::NewSolid => "new",
+                                    crate::feature_op::BooleanMode::Join => "join",
+                                    crate::feature_op::BooleanMode::Cut => "cut",
+                                };
                                 Command::ExtrudeProfile {
                                     points: profile,
                                     distance: dist,
                                     symmetric,
+                                    operation: Some(op_str.to_string()),
                                 }
                             }
                             FeatureOpKind::Revolve => {
