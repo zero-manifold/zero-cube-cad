@@ -43,6 +43,20 @@ pub fn draw_model_browser(
                             if ui.small_button("Props").clicked() {
                                 state.show_properties = !state.show_properties;
                             }
+                            let ag_text = if state.show_agentic {
+                                RichText::new("Agentic").strong().color(tokens.accent_bright)
+                            } else {
+                                RichText::new("Agentic")
+                            };
+                            if ui
+                                .selectable_label(state.show_agentic, ag_text)
+                                .on_hover_text(
+                                    "Asistente Agentic transversal (funciona en todos los workspaces)",
+                                )
+                                .clicked()
+                            {
+                                state.show_agentic = !state.show_agentic;
+                            }
                         });
                     });
                     ui.add_space(4.0);
@@ -299,6 +313,49 @@ pub fn draw_model_browser(
                         });
                 });
         });
+
+    if state.show_agentic {
+        egui::Window::new("Agentic — Flujo Asistido")
+            .default_pos([266.0, 120.0])
+            .default_width(310.0)
+            .resizable(true)
+            .collapsible(true)
+            .frame(
+                egui::Frame::window(&ctx.style())
+                    .fill(tokens.bg_panel)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .stroke(Stroke::new(1.0_f32, tokens.accent)),
+            )
+            .show(ctx, |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "Workspace activo: {} • Pasos: {}",
+                        state.workspace.label(),
+                        state.timeline.features.len()
+                    ))
+                    .small()
+                    .color(tokens.text_dim),
+                );
+                ui.add_space(4.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.agentic_prompt)
+                        .hint_text("Describe operación o validación MCP...")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.small_button("DFM Check").clicked() {
+                        actions.check_printability = true;
+                    }
+                    if ui.small_button("Export STEP").clicked() {
+                        actions.export_step = true;
+                    }
+                    if ui.small_button("Export STL").clicked() {
+                        actions.export_stl = true;
+                    }
+                });
+            });
+    }
 }
 
 pub fn draw_agentic_dock(
