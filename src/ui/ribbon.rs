@@ -557,7 +557,7 @@ pub(super) fn icon_ribbon_btn(
     active: bool,
     tokens: ThemeTokens,
 ) -> bool {
-    let size = egui::vec2(66.0, 52.0);
+    let size = egui::vec2(74.0, 54.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let fill = if active {

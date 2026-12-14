@@ -18,7 +18,7 @@ pub fn draw_model_browser(
     actions: &mut UiActions,
 ) {
     egui::SidePanel::left("model_browser")
-        .default_width(250.0)
+        .default_width(270.0)
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_viewport)
@@ -311,7 +311,7 @@ pub fn draw_agentic_dock(
         return;
     }
     egui::TopBottomPanel::bottom("agentic_dock")
-        .exact_height(215.0)
+        .exact_height(245.0)
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_viewport)
@@ -369,27 +369,52 @@ pub fn draw_agentic_dock(
                 egui::Frame::NONE
                     .fill(tokens.bg_panel)
                     .corner_radius(egui::CornerRadius::same(8))
-                    .inner_margin(egui::Margin::same(10))
+                    .inner_margin(egui::Margin::same(12))
                     .stroke(Stroke::new(1.0_f32, tokens.border))
                     .show(&mut cols[1], |ui| {
                         let tools = [
-                            ("01", "Sketch2D", ToolIconKind::Sketch2D),
-                            ("02", "Extrude", ToolIconKind::Extrude),
-                            ("03", "Revolve", ToolIconKind::Revolve),
-                            ("04", "Chamfer", ToolIconKind::Fillet),
-                            ("05", "STEP/STL", ToolIconKind::SliceAm),
+                            (
+                                "01",
+                                "Sketch2D",
+                                "Perfil cerrado en XY",
+                                ToolIconKind::Sketch2D,
+                            ),
+                            (
+                                "02",
+                                "ExtrudeProfile",
+                                "distance: 20.0 mm • op: NewSolid",
+                                ToolIconKind::Extrude,
+                            ),
+                            (
+                                "03",
+                                "RevolveProfile",
+                                "angle: 360° • axis: Y",
+                                ToolIconKind::Revolve,
+                            ),
+                            (
+                                "04",
+                                "Chamfer / Fillet",
+                                "r: 2.0 mm en aristas",
+                                ToolIconKind::Fillet,
+                            ),
+                            (
+                                "05",
+                                "Export STEP / STL",
+                                "ISO 10303-21 AP242 + STL watertight",
+                                ToolIconKind::SliceAm,
+                            ),
                         ];
-                        let active_name = tools
+                        let active = tools
                             .get(state.agentic_active_tool)
-                            .map(|t| t.1)
-                            .unwrap_or("Extrude");
+                            .copied()
+                            .unwrap_or(tools[1]);
                         ui.horizontal(|ui| {
-                            ui.strong("Operaciones del Agente");
+                            ui.strong("Operaciones y Herramientas del Agente");
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
                                     ui.label(
-                                        RichText::new(active_name)
+                                        RichText::new("En ejecución")
                                             .small()
                                             .color(Color32::from_rgb(52, 211, 153)),
                                     );
@@ -398,70 +423,68 @@ pub fn draw_agentic_dock(
                         });
                         ui.add_space(6.0);
                         egui::ScrollArea::horizontal().show(ui, |ui| {
-                            ui.horizontal_centered(|ui| {
-                                for (idx, (num, label, icon_kind)) in tools.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                for (idx, (num, label, _, _)) in tools.iter().enumerate() {
                                     let is_act = state.agentic_active_tool == idx;
-                                    let size = if is_act {
-                                        egui::vec2(92.0, 124.0)
+                                    let txt = format!("{num} {label}");
+                                    let rich = if is_act {
+                                        RichText::new(txt).strong().color(tokens.accent_bright)
                                     } else {
-                                        egui::vec2(72.0, 98.0)
+                                        RichText::new(txt).color(tokens.text_dim)
                                     };
-                                    let (rect, resp) =
-                                        ui.allocate_exact_size(size, egui::Sense::click());
-                                    if ui.is_rect_visible(rect) {
-                                        let fill = if is_act {
-                                            tokens.accent.gamma_multiply(0.18)
-                                        } else {
-                                            tokens.bg_viewport
-                                        };
-                                        let stroke = if is_act {
-                                            Stroke::new(1.5_f32, tokens.accent)
-                                        } else {
-                                            Stroke::new(1.0_f32, tokens.border)
-                                        };
-                                        ui.painter().rect(
-                                            rect,
-                                            egui::CornerRadius::same(8),
-                                            fill,
-                                            stroke,
-                                            egui::StrokeKind::Inside,
-                                        );
-                                        ui.painter().text(
-                                            egui::pos2(rect.center().x, rect.top() + 14.0),
-                                            egui::Align2::CENTER_CENTER,
-                                            *num,
-                                            egui::FontId::proportional(10.0),
-                                            tokens.text_dim,
-                                        );
-                                        let ico_sz = if is_act { 38.0 } else { 24.0 };
-                                        let ico_rect = egui::Rect::from_center_size(
-                                            rect.center(),
-                                            egui::vec2(ico_sz, ico_sz),
-                                        );
-                                        let ico_col = if is_act {
-                                            tokens.accent_bright
-                                        } else {
-                                            tokens.text_dim
-                                        };
-                                        draw_tool_icon(ui.painter(), ico_rect, *icon_kind, ico_col);
-                                        ui.painter().text(
-                                            egui::pos2(rect.center().x, rect.bottom() - 14.0),
-                                            egui::Align2::CENTER_CENTER,
-                                            *label,
-                                            egui::FontId::proportional(if is_act {
-                                                12.0
-                                            } else {
-                                                10.5
-                                            }),
-                                            if is_act { tokens.text } else { tokens.text_dim },
-                                        );
-                                    }
-                                    if resp.clicked() {
+                                    if ui.selectable_label(is_act, rich).clicked() {
                                         state.agentic_active_tool = idx;
                                     }
                                 }
                             });
                         });
+                        ui.add_space(8.0);
+                        egui::Frame::NONE
+                            .fill(tokens.accent.gamma_multiply(0.12))
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .inner_margin(egui::Margin::symmetric(14, 12))
+                            .stroke(Stroke::new(1.5_f32, tokens.accent))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    let (ico_rect, _) = ui.allocate_exact_size(
+                                        egui::vec2(58.0, 58.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    ui.painter().rect(
+                                        ico_rect,
+                                        egui::CornerRadius::same(10),
+                                        tokens.accent.gamma_multiply(0.14),
+                                        Stroke::new(1.0_f32, tokens.accent),
+                                        egui::StrokeKind::Inside,
+                                    );
+                                    draw_tool_icon(
+                                        ui.painter(),
+                                        ico_rect.shrink(9.0),
+                                        active.3,
+                                        tokens.accent_bright,
+                                    );
+                                    ui.add_space(10.0);
+                                    ui.vertical(|ui| {
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "HERRAMIENTA EN USO • PASO {}",
+                                                active.0
+                                            ))
+                                            .small()
+                                            .color(tokens.accent_bright),
+                                        );
+                                        ui.label(
+                                            RichText::new(active.1)
+                                                .size(18.0)
+                                                .strong()
+                                                .color(Color32::WHITE),
+                                        );
+                                        ui.label(
+                                            RichText::new(active.2).small().color(tokens.text_dim),
+                                        );
+                                    });
+                                });
+                            });
                     });
 
                 // 3. Consola MCP / Kernel

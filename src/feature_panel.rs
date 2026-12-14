@@ -29,7 +29,7 @@ pub fn draw_feature_property_panel(
     };
 
     side_panel
-        .default_width(255.0)
+        .default_width(275.0)
         .resizable(false)
         .frame(
             egui::Frame::NONE
