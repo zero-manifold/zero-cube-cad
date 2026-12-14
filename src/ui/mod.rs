@@ -66,8 +66,7 @@ impl TopWorkspace {
             WorkspaceKind::Am | WorkspaceKind::Cam | WorkspaceKind::Electrical => {
                 Self::Manufacturing
             }
-            WorkspaceKind::Agentic
-            | WorkspaceKind::Sketch
+            WorkspaceKind::Sketch
             | WorkspaceKind::Model3D
             | WorkspaceKind::Surfaces
             | WorkspaceKind::SheetMetal
@@ -85,7 +84,6 @@ impl TopWorkspace {
                 WorkspaceKind::SheetMetal,
                 WorkspaceKind::StructuresWeld,
                 WorkspaceKind::Mesh,
-                WorkspaceKind::Agentic,
             ],
             Self::Assembly => &[WorkspaceKind::Assembly],
             Self::Drawing => &[WorkspaceKind::Drawing],
@@ -164,7 +162,6 @@ impl Default for RenderSettings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceKind {
-    Agentic,
     Sketch,
     Model3D,
     Assembly,
@@ -184,7 +181,6 @@ pub enum WorkspaceKind {
 impl WorkspaceKind {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Agentic => "Agentic",
             Self::Sketch => "Croquis",
             Self::Model3D => "Sólido",
             Self::Assembly => "Ensamblaje",
@@ -306,6 +302,8 @@ pub struct UiState {
     pub pattern_spacing: f64,
     pub pattern_circular: bool,
     pub show_origin: bool,
+    pub show_agentic: bool,
+    pub agentic_prompt: String,
     pub render_settings: RenderSettings,
 }
 
@@ -358,6 +356,8 @@ impl Default for UiState {
             pattern_spacing: 25.0,
             pattern_circular: false,
             show_origin: true,
+            show_agentic: false,
+            agentic_prompt: String::new(),
             render_settings: RenderSettings::default(),
         }
     }

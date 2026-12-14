@@ -11,6 +11,7 @@ mod drawing;
 mod feature_ghost;
 mod feature_op;
 mod feature_panel;
+#[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod icons;
 mod ipc_dispatch;
@@ -162,34 +163,48 @@ impl ZeroCubeApp {
     }
 
     fn save_project(&mut self) {
-        let path_str = self.ui_state.project_path.trim();
-        let path = std::path::Path::new(if path_str.is_empty() {
-            "Part1.zcc"
-        } else {
-            path_str
-        });
-        let snap = DocumentSnapshot::from_ui(&self.ui_state);
-        match save_zcc(path, &snap) {
-            Ok(()) => self.last_error = None,
-            Err(err) => self.last_error = Some(err),
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path_str = self.ui_state.project_path.trim();
+            let path = std::path::Path::new(if path_str.is_empty() {
+                "Part1.zcc"
+            } else {
+                path_str
+            });
+            let snap = DocumentSnapshot::from_ui(&self.ui_state);
+            match save_zcc(path, &snap) {
+                Ok(()) => self.last_error = None,
+                Err(err) => self.last_error = Some(err),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.last_error = Some("Guardado local .zcc disponible en build nativa".to_string());
         }
     }
 
     fn open_project(&mut self) {
-        let path_str = self.ui_state.project_path.trim();
-        let path = std::path::Path::new(if path_str.is_empty() {
-            "Part1.zcc"
-        } else {
-            path_str
-        });
-        match load_zcc(path) {
-            Ok((snap, _meta)) => {
-                snap.apply_to_ui(&mut self.ui_state);
-                self.commit_history();
-                self.rebuild_active();
-                self.last_error = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path_str = self.ui_state.project_path.trim();
+            let path = std::path::Path::new(if path_str.is_empty() {
+                "Part1.zcc"
+            } else {
+                path_str
+            });
+            match load_zcc(path) {
+                Ok((snap, _meta)) => {
+                    snap.apply_to_ui(&mut self.ui_state);
+                    self.commit_history();
+                    self.rebuild_active();
+                    self.last_error = None;
+                }
+                Err(err) => self.last_error = Some(err),
             }
-            Err(err) => self.last_error = Some(err),
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.last_error = Some("Apertura local .zcc disponible en build nativa".to_string());
         }
     }
 
@@ -868,6 +883,7 @@ impl eframe::App for ZeroCubeApp {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     if let Some(code) = headless::try_run_headless() {
         std::process::exit(code);
@@ -884,4 +900,28 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(ZeroCubeApp::new(cc)))),
     )
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use eframe::wasm_bindgen::JsCast as _;
+    let web_options = eframe::WebOptions::default();
+    wasm_bindgen_futures::spawn_local(async {
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        let Some(canvas) = document
+            .get_element_by_id("zerocube_canvas")
+            .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+        else {
+            return;
+        };
+        let _ = eframe::WebRunner::new()
+            .start(
+                canvas,
+                web_options,
+                Box::new(|cc| Ok(Box::new(ZeroCubeApp::new(cc)))),
+            )
+            .await;
+    });
 }
