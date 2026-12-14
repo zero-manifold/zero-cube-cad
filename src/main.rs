@@ -467,46 +467,55 @@ impl eframe::App for ZeroCubeApp {
             ) {
                 FeaturePanelAction::Confirm => {
                     if let Some(op) = &self.feature_op.active {
-                        let hw = (self.ui_state.width * 0.5).max(1.0);
-                        let hh = (self.ui_state.height * 0.5).max(1.0);
-                        let profile = vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+                        let profile: Vec<[f64; 2]> = if op.profile_2d.len() >= 3 {
+                            op.profile_2d
+                                .iter()
+                                .map(|p| [p[0] as f64, p[1] as f64])
+                                .collect()
+                        } else {
+                            let hw = (self.ui_state.width * 0.5).max(1.0);
+                            let hh = (self.ui_state.height * 0.5).max(1.0);
+                            vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
+                        };
                         let ipc_cmd = match op.kind {
                             FeatureOpKind::Extrude => {
                                 let dist = op.distance.abs().max(0.1);
+                                let symmetric =
+                                    op.direction == crate::feature_op::ExtrudeDir::Symmetric;
                                 self.ui_state.primitive = PrimitiveKind::Box;
                                 self.ui_state.depth = dist;
                                 self.ui_state.timeline.add_feature(
                                     "Extrude",
                                     crate::timeline::TimelineFeatureKind::Extrude {
                                         distance: dist,
-                                        symmetric: false,
+                                        symmetric,
                                     },
                                 );
                                 Command::ExtrudeProfile {
                                     points: profile,
                                     distance: dist,
-                                    symmetric: false,
+                                    symmetric,
                                 }
                             }
                             FeatureOpKind::Revolve => {
+                                let angle_deg = op.angle_deg.clamp(1.0, 360.0);
                                 self.ui_state.primitive = PrimitiveKind::Cylinder;
                                 self.ui_state.timeline.add_feature(
                                     "Revolve",
-                                    crate::timeline::TimelineFeatureKind::Revolve {
-                                        angle_deg: 360.0,
-                                    },
+                                    crate::timeline::TimelineFeatureKind::Revolve { angle_deg },
                                 );
-                                let rev_prof =
-                                    vec![[4.0, -hh], [4.0 + hw, -hh], [4.0 + hw, hh], [4.0, hh]];
                                 Command::RevolveProfile {
-                                    points: rev_prof,
+                                    points: profile,
                                     axis: "y".to_string(),
-                                    angle_radians: std::f64::consts::TAU,
+                                    angle_radians: angle_deg.to_radians(),
                                     segments: self.ui_state.segments,
                                 }
                             }
                         };
                         self.ui_state.active_entity_id = Some(1);
+                        if self.ui_state.workspace == WorkspaceKind::Sketch {
+                            self.ui_state.workspace = WorkspaceKind::Model3D;
+                        }
                         self.feature_op.close();
                         self.commit_history();
                         if let Some(ref mut backend) = self.backend {
