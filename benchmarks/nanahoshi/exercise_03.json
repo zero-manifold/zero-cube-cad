@@ -1,0 +1,10 @@
+[
+  {"op":"new_sketch","plane":"xy"},
+  {"op":"sketch_circle","cx":0,"cy":0,"diameter":60,"construction":false},
+  {"op":"close_sketch"},
+  {"op":"extrude","distance":12,"symmetric":false},
+  {"op":"cut_pocket","cx":0,"cy":0,"diameter":16,"depth":12},
+  {"op":"compute_mass","density_g_cm3":2.7},
+  {"op":"export_step","path":"target/nanahoshi_out/exercise_03.step"},
+  {"op":"export_stl","path":"target/nanahoshi_out/exercise_03.stl"}
+]
