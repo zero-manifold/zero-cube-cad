@@ -284,6 +284,355 @@ impl SketchState {
         }
     }
 
+    pub fn circular_pattern_selected(&mut self, count: usize) {
+        let Some(idx) = self.selected else {
+            return;
+        };
+        let Some(src) = self.shapes.get(idx).cloned() else {
+            return;
+        };
+        let c = count.clamp(2, 24);
+        let step = std::f64::consts::TAU / (c as f64);
+        for k in 1..c {
+            let ang = (k as f64) * step;
+            let (s, co) = ang.sin_cos();
+            let rot = |p: [f64; 2]| [p[0] * co - p[1] * s, p[0] * s + p[1] * co];
+            let copy = match &src {
+                SketchShape::Line { a, b, .. } => SketchShape::Line {
+                    a: rot(*a),
+                    b: rot(*b),
+                    glyphs: Vec::new(),
+                    has_dim: false,
+                },
+                SketchShape::Circle { center, radius, .. } => SketchShape::Circle {
+                    center: rot(*center),
+                    radius: *radius,
+                    has_dim: false,
+                },
+                SketchShape::Arc {
+                    center,
+                    radius,
+                    start_angle,
+                    end_angle,
+                    ..
+                } => SketchShape::Arc {
+                    center: rot(*center),
+                    radius: *radius,
+                    start_angle: *start_angle + ang,
+                    end_angle: *end_angle + ang,
+                    has_dim: false,
+                },
+            };
+            self.shapes.push(copy);
+        }
+    }
+
+    pub fn offset_selected(&mut self, distance: f64) {
+        let Some(idx) = self.selected else {
+            return;
+        };
+        let Some(src) = self.shapes.get(idx).cloned() else {
+            return;
+        };
+        let created = match src {
+            SketchShape::Line { a, b, .. } => {
+                let dx = b[0] - a[0];
+                let dy = b[1] - a[1];
+                let len = dx.hypot(dy);
+                if len <= 1e-6 {
+                    return;
+                }
+                let nx = -dy / len * distance;
+                let ny = dx / len * distance;
+                SketchShape::Line {
+                    a: [a[0] + nx, a[1] + ny],
+                    b: [b[0] + nx, b[1] + ny],
+                    glyphs: Vec::new(),
+                    has_dim: false,
+                }
+            }
+            SketchShape::Circle { center, radius, .. } => SketchShape::Circle {
+                center,
+                radius: (radius + distance).max(0.5),
+                has_dim: false,
+            },
+            SketchShape::Arc {
+                center,
+                radius,
+                start_angle,
+                end_angle,
+                ..
+            } => SketchShape::Arc {
+                center,
+                radius: (radius + distance).max(0.5),
+                start_angle,
+                end_angle,
+                has_dim: false,
+            },
+        };
+        self.shapes.push(created);
+        self.selected = Some(self.shapes.len() - 1);
+    }
+
+    pub fn trim_selected(&mut self) {
+        let Some(idx) = self.selected else {
+            return;
+        };
+        let Some(SketchShape::Line { a, b, .. }) = self.shapes.get(idx).cloned() else {
+            return;
+        };
+        let d1 = [b[0] - a[0], b[1] - a[1]];
+        let mut best_t: Option<f64> = None;
+        for (i, other) in self.shapes.iter().enumerate() {
+            if i == idx {
+                continue;
+            }
+            if let SketchShape::Line { a: oa, b: ob, .. } = other {
+                let d2 = [ob[0] - oa[0], ob[1] - oa[1]];
+                if let Some((t, u)) = line_intersection_2d(a, d1, *oa, d2) {
+                    if t > 1e-4 && t < 1.0 - 1e-4 && (-1e-4..=1.0 + 1e-4).contains(&u) {
+                        best_t = Some(match best_t {
+                            Some(prev) => prev.max(t),
+                            None => t,
+                        });
+                    }
+                }
+            }
+        }
+        if let Some(t) = best_t {
+            if let Some(SketchShape::Line { b: end, .. }) = self.shapes.get_mut(idx) {
+                *end = [a[0] + t * d1[0], a[1] + t * d1[1]];
+            }
+        }
+    }
+
+    pub fn extend_selected(&mut self, max_reach: f64) {
+        let Some(idx) = self.selected else {
+            return;
+        };
+        let Some(SketchShape::Line { a, b, .. }) = self.shapes.get(idx).cloned() else {
+            return;
+        };
+        let dx = b[0] - a[0];
+        let dy = b[1] - a[1];
+        let len = dx.hypot(dy);
+        if len <= 1e-6 {
+            return;
+        }
+        let dir = [dx / len, dy / len];
+        let mut best_end: Option<(bool, f64, [f64; 2])> = None;
+        for (from_end, origin, ray) in [(true, b, dir), (false, a, [-dir[0], -dir[1]])] {
+            for (i, other) in self.shapes.iter().enumerate() {
+                if i == idx {
+                    continue;
+                }
+                if let SketchShape::Line { a: oa, b: ob, .. } = other {
+                    let d2 = [ob[0] - oa[0], ob[1] - oa[1]];
+                    if let Some((s, u)) = line_intersection_2d(origin, ray, *oa, d2) {
+                        if s > 1e-4 && s <= max_reach && (-1e-4..=1.0 + 1e-4).contains(&u) {
+                            let hit = [origin[0] + s * ray[0], origin[1] + s * ray[1]];
+                            let replace = match best_end {
+                                Some((_, prev_s, _)) => s < prev_s,
+                                None => true,
+                            };
+                            if replace {
+                                best_end = Some((from_end, s, hit));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some((from_end, _, hit)) = best_end {
+            if let Some(SketchShape::Line { a: sa, b: sb, .. }) = self.shapes.get_mut(idx) {
+                if from_end {
+                    *sb = hit;
+                } else {
+                    *sa = hit;
+                }
+            }
+        }
+    }
+
+    fn find_adjacent_line(&self, idx: usize) -> Option<(usize, [f64; 2])> {
+        let SketchShape::Line { a, b, .. } = self.shapes.get(idx)? else {
+            return None;
+        };
+        let d1 = [b[0] - a[0], b[1] - a[1]];
+        for (i, other) in self.shapes.iter().enumerate() {
+            if i == idx {
+                continue;
+            }
+            if let SketchShape::Line { a: oa, b: ob, .. } = other {
+                for p1 in [*a, *b] {
+                    for p2 in [*oa, *ob] {
+                        if (p1[0] - p2[0]).hypot(p1[1] - p2[1]) <= 1e-3 {
+                            return Some((i, p1));
+                        }
+                    }
+                }
+                let d2 = [ob[0] - oa[0], ob[1] - oa[1]];
+                if let Some((t, u)) = line_intersection_2d(*a, d1, *oa, d2) {
+                    if (-1e-4..=1.0 + 1e-4).contains(&t) && (-1e-4..=1.0 + 1e-4).contains(&u) {
+                        return Some((i, [a[0] + t * d1[0], a[1] + t * d1[1]]));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub fn chamfer_selected_corner(&mut self, distance: f64) {
+        let Some(idx_a) = self.selected else {
+            return;
+        };
+        let Some((idx_b, corner)) = self.find_adjacent_line(idx_a) else {
+            return;
+        };
+        let (
+            Some(SketchShape::Line { a: a0, b: a1, .. }),
+            Some(SketchShape::Line { a: b0, b: b1, .. }),
+        ) = (
+            self.shapes.get(idx_a).cloned(),
+            self.shapes.get(idx_b).cloned(),
+        )
+        else {
+            return;
+        };
+        let dist = |p: [f64; 2]| (p[0] - corner[0]).hypot(p[1] - corner[1]);
+        let (far_a, a_end_is_corner) = if dist(a0) >= dist(a1) {
+            (a0, true)
+        } else {
+            (a1, false)
+        };
+        let (far_b, b_end_is_corner) = if dist(b0) >= dist(b1) {
+            (b0, true)
+        } else {
+            (b1, false)
+        };
+        let la = dist(far_a);
+        let lb = dist(far_b);
+        if distance <= 1e-4 || distance >= la - 1e-3 || distance >= lb - 1e-3 {
+            return;
+        }
+        let ca = [
+            corner[0] + (far_a[0] - corner[0]) / la * distance,
+            corner[1] + (far_a[1] - corner[1]) / la * distance,
+        ];
+        let cb = [
+            corner[0] + (far_b[0] - corner[0]) / lb * distance,
+            corner[1] + (far_b[1] - corner[1]) / lb * distance,
+        ];
+        if let Some(SketchShape::Line { a, b, .. }) = self.shapes.get_mut(idx_a) {
+            if a_end_is_corner {
+                *b = ca;
+            } else {
+                *a = ca;
+            }
+        }
+        if let Some(SketchShape::Line { a, b, .. }) = self.shapes.get_mut(idx_b) {
+            if b_end_is_corner {
+                *b = cb;
+            } else {
+                *a = cb;
+            }
+        }
+        self.shapes.push(SketchShape::Line {
+            a: ca,
+            b: cb,
+            glyphs: Vec::new(),
+            has_dim: false,
+        });
+    }
+
+    pub fn fillet_selected_corner(&mut self, radius: f64) {
+        let Some(idx_a) = self.selected else {
+            return;
+        };
+        let Some((idx_b, corner)) = self.find_adjacent_line(idx_a) else {
+            return;
+        };
+        let (
+            Some(SketchShape::Line { a: a0, b: a1, .. }),
+            Some(SketchShape::Line { a: b0, b: b1, .. }),
+        ) = (
+            self.shapes.get(idx_a).cloned(),
+            self.shapes.get(idx_b).cloned(),
+        )
+        else {
+            return;
+        };
+        let dist = |p: [f64; 2]| (p[0] - corner[0]).hypot(p[1] - corner[1]);
+        let (far_a, a_end_is_corner) = if dist(a0) >= dist(a1) {
+            (a0, true)
+        } else {
+            (a1, false)
+        };
+        let (far_b, b_end_is_corner) = if dist(b0) >= dist(b1) {
+            (b0, true)
+        } else {
+            (b1, false)
+        };
+        let la = dist(far_a);
+        let lb = dist(far_b);
+        if la <= 1e-4 || lb <= 1e-4 || radius <= 1e-4 {
+            return;
+        }
+        let ua = [(far_a[0] - corner[0]) / la, (far_a[1] - corner[1]) / la];
+        let ub = [(far_b[0] - corner[0]) / lb, (far_b[1] - corner[1]) / lb];
+        let half = (ua[0] * ub[0] + ua[1] * ub[1]).clamp(-1.0, 1.0).acos() * 0.5;
+        let sin_h = half.sin();
+        let tan_h = half.tan();
+        if sin_h <= 1e-4 || tan_h <= 1e-4 {
+            return;
+        }
+        let trim_d = radius / tan_h;
+        if trim_d >= la - 1e-3 || trim_d >= lb - 1e-3 {
+            return;
+        }
+        let ta = [corner[0] + trim_d * ua[0], corner[1] + trim_d * ua[1]];
+        let tb = [corner[0] + trim_d * ub[0], corner[1] + trim_d * ub[1]];
+        let bis = [ua[0] + ub[0], ua[1] + ub[1]];
+        let bis_l = bis[0].hypot(bis[1]);
+        if bis_l <= 1e-6 {
+            return;
+        }
+        let center = [
+            corner[0] + (radius / sin_h) * (bis[0] / bis_l),
+            corner[1] + (radius / sin_h) * (bis[1] / bis_l),
+        ];
+        let ang_a = (ta[1] - center[1]).atan2(ta[0] - center[0]);
+        let ang_b = (tb[1] - center[1]).atan2(tb[0] - center[0]);
+        let mut delta = ang_b - ang_a;
+        while delta > std::f64::consts::PI {
+            delta -= std::f64::consts::TAU;
+        }
+        while delta < -std::f64::consts::PI {
+            delta += std::f64::consts::TAU;
+        }
+        if let Some(SketchShape::Line { a, b, .. }) = self.shapes.get_mut(idx_a) {
+            if a_end_is_corner {
+                *b = ta;
+            } else {
+                *a = ta;
+            }
+        }
+        if let Some(SketchShape::Line { a, b, .. }) = self.shapes.get_mut(idx_b) {
+            if b_end_is_corner {
+                *b = tb;
+            } else {
+                *a = tb;
+            }
+        }
+        self.shapes.push(SketchShape::Arc {
+            center,
+            radius,
+            start_angle: ang_a,
+            end_angle: ang_a + delta,
+            has_dim: true,
+        });
+    }
+
     pub fn apply_constraint_glyph(&mut self, glyph: ConstraintGlyph) {
         let Some(idx) = self.selected else {
             return;
@@ -666,6 +1015,24 @@ fn pick_shape(shapes: &[SketchShape], pt: [f64; 2]) -> Option<usize> {
             ((pt[0] - center[0]).hypot(pt[1] - center[1]) - radius).abs() <= 2.5
         }
     })
+}
+
+fn line_intersection_2d(
+    p1: [f64; 2],
+    d1: [f64; 2],
+    p2: [f64; 2],
+    d2: [f64; 2],
+) -> Option<(f64, f64)> {
+    let denom = d1[0] * d2[1] - d1[1] * d2[0];
+    if denom.abs() <= 1e-9 {
+        return None;
+    }
+    let rx = p2[0] - p1[0];
+    let ry = p2[1] - p1[1];
+    Some((
+        (rx * d2[1] - ry * d2[0]) / denom,
+        (rx * d1[1] - ry * d1[0]) / denom,
+    ))
 }
 
 fn format_dim(shape: &SketchShape) -> String {

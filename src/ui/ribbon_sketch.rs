@@ -116,21 +116,48 @@ pub(super) fn draw_sketch_ribbon(
                 {
                     sketch.mirror_all_x();
                 }
-                dimmed_chip_btn(ui, "Trim", "Recortar (pendiente en UI)", tokens);
-                dimmed_chip_btn(ui, "Offset", "Equidistancia (pendiente en UI)", tokens);
+                if ui
+                    .small_button("Trim")
+                    .on_hover_text("Recortar segmento seleccionado al cruce más cercano")
+                    .clicked()
+                {
+                    sketch.trim_selected();
+                }
+                if ui
+                    .small_button("Offset")
+                    .on_hover_text("Equidistancia +2.0 mm sobre entidad seleccionada")
+                    .clicked()
+                {
+                    sketch.offset_selected(2.0);
+                }
             });
             ui.horizontal(|ui| {
                 ui.menu_button(
-                    RichText::new("Modificar ▾").small().color(tokens.text_dim),
+                    RichText::new("Modificar ▾").small().color(tokens.text),
                     |ui| {
-                        for (name, tip) in [
-                            ("Trim", "Recortar intersección 2D (pendiente en UI)"),
-                            ("Extend", "Extender línea hasta intersección (pendiente)"),
-                            ("Offset", "Equidistancia asociativa (pendiente en UI)"),
-                            ("Fillet 2D", "Redondeo de esquina 2D (pendiente)"),
-                            ("Chamfer 2D", "Chaflán de esquina 2D (pendiente)"),
-                        ] {
-                            dimmed_menu_item(ui, name, tip, tokens);
+                        if ui
+                            .button("Extend (50 mm)")
+                            .on_hover_text("Extender línea seleccionada hasta intersección")
+                            .clicked()
+                        {
+                            sketch.extend_selected(50.0);
+                            ui.close_menu();
+                        }
+                        if ui
+                            .button("Fillet 2D (R2)")
+                            .on_hover_text("Redondeo de esquina 2D sobre línea seleccionada")
+                            .clicked()
+                        {
+                            sketch.fillet_selected_corner(2.0);
+                            ui.close_menu();
+                        }
+                        if ui
+                            .button("Chamfer 2D (2 mm)")
+                            .on_hover_text("Chaflán de esquina 2D sobre línea seleccionada")
+                            .clicked()
+                        {
+                            sketch.chamfer_selected_corner(2.0);
+                            ui.close_menu();
                         }
                     },
                 );
@@ -153,12 +180,13 @@ pub(super) fn draw_sketch_ribbon(
             {
                 sketch.linear_pattern_selected(15.0, 3);
             }
-            dimmed_chip_btn(
-                ui,
-                "CircPat",
-                "Patrón circular 2D (pendiente en UI)",
-                tokens,
-            );
+            if ui
+                .small_button("CircPat ×4")
+                .on_hover_text("Patrón circular 360° (×4) alrededor del origen")
+                .clicked()
+            {
+                sketch.circular_pattern_selected(4);
+            }
         });
     });
 
@@ -238,17 +266,6 @@ pub(super) fn draw_sketch_ribbon(
             }
         });
     });
-}
-
-fn dimmed_chip_btn(ui: &mut egui::Ui, label: &str, tip: &str, tokens: ThemeTokens) {
-    let color = tokens.text_dim.gamma_multiply(0.52);
-    let _ = ui
-        .add(
-            egui::Button::new(RichText::new(label).small().color(color))
-                .fill(Color32::TRANSPARENT)
-                .stroke(Stroke::new(1.0_f32, tokens.border.gamma_multiply(0.5))),
-        )
-        .on_hover_text(tip);
 }
 
 fn dimmed_menu_item(ui: &mut egui::Ui, label: &str, tip: &str, tokens: ThemeTokens) {
