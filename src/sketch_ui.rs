@@ -1,6 +1,6 @@
 //! Interactive 2D Sketch Workspace (`F37-F40`): plane alignment, tools + snaps, semantic glyphs, and live dimensions.
 
-use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 
 use crate::camera::OrbitCamera;
 use crate::theme::ThemeTokens;
@@ -196,7 +196,7 @@ impl SketchState {
         (p, hv)
     }
 
-    fn apply_live_dimension(&mut self, value: f64) {
+    pub fn apply_live_dimension(&mut self, value: f64) {
         let Some(idx) = self.selected else {
             return;
         };
@@ -242,76 +242,10 @@ pub fn draw_sketch_hud_and_canvas(
     ctx: &egui::Context,
     rect: Rect,
     sketch: &mut SketchState,
-    camera: &mut OrbitCamera,
+    _camera: &mut OrbitCamera,
     tokens: ThemeTokens,
 ) -> bool {
-    let mut finish_sketch = false;
-
-    // Top-left Sketch Toolbar inside viewport (F37, F38, F40)
-    egui::Area::new(egui::Id::new("sketch_workspace_hud"))
-        .fixed_pos(Pos2::new(rect.left() + 74.0, rect.top() + 10.0))
-        .show(ctx, |ui| {
-            egui::Frame::NONE
-                .fill(tokens.bg_panel.gamma_multiply(0.95))
-                .stroke(Stroke::new(1.0_f32, tokens.accent))
-                .corner_radius(4.0)
-                .inner_margin(egui::Margin::symmetric(8, 5))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("2D Sketch")
-                                .strong()
-                                .color(tokens.accent_bright),
-                        );
-                        ui.separator();
-                        for plane in [SketchPlane::Xy, SketchPlane::Xz, SketchPlane::Yz] {
-                            if ui
-                                .selectable_label(sketch.plane == plane, plane.label())
-                                .clicked()
-                            {
-                                sketch.plane = plane;
-                                plane.align_camera(camera);
-                            }
-                        }
-                        ui.separator();
-                        for tool in SketchTool::ALL {
-                            if ui
-                                .selectable_label(sketch.tool == tool, tool.label())
-                                .clicked()
-                            {
-                                sketch.tool = tool;
-                                sketch.pending_pts.clear();
-                            }
-                        }
-                        ui.checkbox(&mut sketch.grid_snap, "Snap");
-                        ui.separator();
-                        ui.label(RichText::new("Dim:").small().color(tokens.text_dim));
-                        let dim_edit = ui.add(
-                            egui::TextEdit::singleline(&mut sketch.dim_input)
-                                .desired_width(58.0)
-                                .hint_text("mm"),
-                        );
-                        if dim_edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                            || ui.small_button("Set").clicked()
-                        {
-                            let normalized = sketch.dim_input.trim().replace(',', ".");
-                            if let Ok(v) = normalized.parse::<f64>() {
-                                sketch.apply_live_dimension(v);
-                            } else {
-                                sketch.conflict = true;
-                            }
-                        }
-                        if ui.small_button("Clear").clicked() {
-                            sketch.shapes.clear();
-                            sketch.pending_pts.clear();
-                            sketch.selected = None;
-                        }
-                        if ui.button("Finish Sketch").clicked() {
-                            finish_sketch = true;
-                        }
-                    });
-                });
-        });
+    let finish_sketch = false;
 
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Middle,
