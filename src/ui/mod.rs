@@ -4,6 +4,7 @@ mod browser;
 mod overlays;
 mod properties;
 mod ribbon;
+mod ribbon_export;
 
 pub use browser::draw_model_browser;
 pub use overlays::{

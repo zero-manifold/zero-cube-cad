@@ -1,0 +1,193 @@
+//! IPC dispatch helpers for Ribbon modify, export, HLR, and DFM actions (`[d7]`).
+
+use std::sync::Arc;
+
+use crate::backend::{CoreBackend, SidecarBackend};
+use crate::protocol::{Command, CorePayload, MeshData};
+use crate::ui::{UiActions, UiState};
+
+#[derive(Default)]
+pub(crate) struct IpcOutcome {
+    pub last_ipc_ms: Option<f64>,
+    pub new_mesh: Option<Arc<MeshData>>,
+    pub last_error: Option<String>,
+    pub clear_error: bool,
+}
+
+pub(crate) fn dispatch_ribbon_ipc(
+    backend: &mut Option<SidecarBackend>,
+    ui_state: &mut UiState,
+    actions: &UiActions,
+) -> IpcOutcome {
+    let mut out = IpcOutcome::default();
+    let modify_cmd = if actions.apply_chamfer {
+        let edge_idx = ui_state.selected_edge_index.unwrap_or(0) % 12;
+        Some(Command::ChamferBox {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            edge_indices: vec![edge_idx],
+            distance: ui_state.chamfer_distance,
+            angle_deg: ui_state.chamfer_angle,
+        })
+    } else if actions.apply_fillet {
+        let edge_idx = ui_state.selected_edge_index.unwrap_or(0) % 12;
+        Some(Command::FilletBox {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            edge_indices: vec![edge_idx],
+            radius: ui_state.fillet_radius,
+            segments: 8,
+        })
+    } else if actions.apply_shell {
+        Some(Command::ShellBox {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            open_face_indices: vec![1],
+            thickness: ui_state.shell_thickness,
+        })
+    } else if actions.apply_pattern {
+        Some(Command::PatternBox {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            circular: ui_state.pattern_circular,
+            count1: ui_state.pattern_count,
+            spacing1: ui_state.pattern_spacing,
+            count2: 1,
+            spacing2: ui_state.pattern_spacing,
+            total_angle_deg: 360.0,
+        })
+    } else if actions.export_step {
+        Some(Command::ExportStep {
+            name: ui_state.primitive.node_name().to_string(),
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            material: Some(ui_state.material.label().to_string()),
+            density_kg_m3: Some(2700.0),
+            placement: [0.0, 0.0, 0.0],
+        })
+    } else if actions.import_step {
+        match std::fs::read_to_string("export.step") {
+            Ok(step_text) => Some(Command::ImportStep { step_text }),
+            Err(err) => {
+                out.last_error = Some(format!("read export.step failed: {err}"));
+                None
+            }
+        }
+    } else if actions.export_stl || actions.export_3mf {
+        let fmt = if actions.export_3mf { "3mf" } else { "stl" };
+        Some(Command::ExportMesh {
+            name: ui_state.primitive.node_name().to_string(),
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            format: fmt.to_string(),
+        })
+    } else if actions.apply_field_lattice {
+        let n = ui_state.pattern_count.clamp(2, 6);
+        let sp = ui_state.pattern_spacing.max(ui_state.width + 2.0);
+        Some(Command::FieldPatternBox {
+            width: (ui_state.width * 0.4).max(2.0),
+            height: (ui_state.height * 0.4).max(2.0),
+            depth: (ui_state.depth * 0.4).max(2.0),
+            counts: [n, n, 1],
+            spacing: [sp, sp, sp],
+            field_kind: if ui_state.pattern_circular {
+                "gyroid".to_string()
+            } else {
+                "radial".to_string()
+            },
+            min_scale: 0.3,
+            max_scale: 1.0,
+            threshold: 0.1,
+        })
+    } else if actions.project_hlr {
+        Some(Command::ProjectHlrBox {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            view: "iso".to_string(),
+        })
+    } else if actions.check_printability {
+        Some(Command::CheckPrintabilityBox {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            min_wall_mm: 0.8,
+        })
+    } else {
+        None
+    };
+
+    if let Some(cmd) = modify_cmd {
+        if let Some(ref mut b) = backend {
+            match b.execute(cmd) {
+                Ok(reply) => {
+                    out.last_ipc_ms = Some(reply.roundtrip.as_secs_f64() * 1000.0);
+                    match reply.payload {
+                        CorePayload::Mesh(m) => {
+                            out.new_mesh = Some(Arc::new(m));
+                            out.clear_error = true;
+                        }
+                        CorePayload::StepText { step_text } => {
+                            if let Err(err) = std::fs::write("export.step", step_text) {
+                                out.last_error = Some(format!("write export.step failed: {err}"));
+                            } else {
+                                out.clear_error = true;
+                            }
+                        }
+                        CorePayload::ExportedMesh {
+                            format, content, ..
+                        } => {
+                            let path = if format == "3mf" {
+                                "export.3mf"
+                            } else {
+                                "export.stl"
+                            };
+                            if let Err(err) = std::fs::write(path, content) {
+                                out.last_error = Some(format!("write {path} failed: {err}"));
+                            } else {
+                                out.clear_error = true;
+                            }
+                        }
+                        CorePayload::HlrProjection {
+                            view,
+                            visible,
+                            hidden,
+                        } => {
+                            ui_state.picked_label = Some(format!(
+                                "HLR({view}): {} vis / {} hid",
+                                visible.len(),
+                                hidden.len()
+                            ));
+                            out.clear_error = true;
+                        }
+                        CorePayload::Printability {
+                            printable,
+                            min_dim_mm,
+                            warnings,
+                            ..
+                        } => {
+                            ui_state.picked_label = Some(if printable {
+                                format!("DFM: OK ({min_dim_mm:.1} mm)")
+                            } else {
+                                format!(
+                                    "DFM: {}",
+                                    warnings.first().map(String::as_str).unwrap_or("Warn")
+                                )
+                            });
+                            out.clear_error = true;
+                        }
+                        _ => {}
+                    }
+                }
+                Err(err) => out.last_error = Some(err.to_string()),
+            }
+        }
+    }
+    out
+}
