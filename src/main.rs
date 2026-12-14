@@ -304,6 +304,30 @@ impl ZeroCubeApp {
             AppCommand::ExitSketch => {
                 self.ui_state.workspace = WorkspaceKind::Model3D;
             }
+            AppCommand::BenchmarkBracketStep => {
+                self.ui_state.primitive = PrimitiveKind::Box;
+                self.ui_state.width = 60.0;
+                self.ui_state.height = 40.0;
+                self.ui_state.depth = 8.0;
+                self.rebuild_active();
+                if let Some(ref mut backend) = self.backend {
+                    if let Ok(reply) = backend.execute(Command::ExportStep {
+                        name: "BracketBenchmark".to_string(),
+                        width: 60.0,
+                        height: 40.0,
+                        depth: 8.0,
+                        material: Some("Aluminum 6061".to_string()),
+                        density_kg_m3: Some(2700.0),
+                        placement: [0.0, 0.0, 0.0],
+                    }) {
+                        if let CorePayload::StepText { step_text } = reply.payload {
+                            let _ = std::fs::write("bracket_benchmark.step", step_text);
+                            self.ui_state.picked_label =
+                                Some("Benchmark: bracket_benchmark.step".to_string());
+                        }
+                    }
+                }
+            }
         }
     }
 }
