@@ -8,7 +8,9 @@ use crate::preferences::{LayoutPreset, PreferencesTab};
 use crate::sketch_ui::SketchState;
 use crate::theme::{ThemeMode, ThemeTokens};
 
-use super::{MaterialKind, PrimitiveKind, UiActions, UiState, WorkspaceKind};
+use super::{
+    MaterialKind, PrimitiveKind, RenderEnvPreset, TopWorkspace, UiActions, UiState, WorkspaceKind,
+};
 
 pub fn draw_top_chrome(
     ctx: &egui::Context,
@@ -276,6 +278,7 @@ pub fn draw_top_chrome(
 }
 
 fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTokens) {
+    let active_top = TopWorkspace::from_workspace(state.workspace);
     egui::TopBottomPanel::top("workspace_tabs")
         .frame(
             egui::Frame::NONE
@@ -285,13 +288,36 @@ fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTo
         )
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for ws in WorkspaceKind::ALL {
-                    let selected = state.workspace == ws;
-                    if ui.selectable_label(selected, ws.label()).clicked() {
-                        state.workspace = ws;
+                for top in TopWorkspace::ALL {
+                    let selected = active_top == top;
+                    let text = if selected {
+                        RichText::new(top.label())
+                            .strong()
+                            .color(tokens.accent_bright)
+                    } else {
+                        RichText::new(top.label())
+                    };
+                    if ui.selectable_label(selected, text).clicked() && !selected {
+                        state.workspace = top.default_workspace();
                     }
                 }
             });
+            let subs = active_top.sub_workspaces();
+            if subs.len() > 1 {
+                ui.add_space(2.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Ámbito:").small().color(tokens.text_dim));
+                    for &ws in subs {
+                        let selected = state.workspace == ws;
+                        if ui
+                            .selectable_label(selected, RichText::new(ws.label()).small())
+                            .clicked()
+                        {
+                            state.workspace = ws;
+                        }
+                    }
+                });
+            }
         });
 }
 
@@ -391,6 +417,88 @@ fn draw_ribbon_bar(
                                     if ui.button("STEP In").clicked() {
                                         actions.import_step = true;
                                     }
+                                });
+                            });
+                        }
+                        WorkspaceKind::Render => {
+                            ribbon_group(ui, "Motor PBR Tiempo Real", tokens, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label("Entorno:");
+                                    for env in RenderEnvPreset::ALL {
+                                        ui.selectable_value(
+                                            &mut state.render_settings.env_preset,
+                                            env,
+                                            env.label(),
+                                        );
+                                    }
+                                });
+                            });
+                            ribbon_group(ui, "Superficie & Luz", tokens, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::DragValue::new(&mut state.render_settings.metallic)
+                                            .range(0.0..=1.0)
+                                            .speed(0.02)
+                                            .prefix("Metálico: "),
+                                    );
+                                    ui.add(
+                                        egui::DragValue::new(&mut state.render_settings.roughness)
+                                            .range(0.05..=1.0)
+                                            .speed(0.02)
+                                            .prefix("Rugosidad: "),
+                                    );
+                                    ui.add(
+                                        egui::DragValue::new(&mut state.render_settings.exposure)
+                                            .range(0.3..=2.5)
+                                            .speed(0.05)
+                                            .prefix("Exp: "),
+                                    );
+                                    ui.add(
+                                        egui::DragValue::new(
+                                            &mut state.render_settings.ao_strength,
+                                        )
+                                        .range(0.0..=1.0)
+                                        .speed(0.02)
+                                        .prefix("AO: "),
+                                    );
+                                    ui.add(
+                                        egui::DragValue::new(
+                                            &mut state.render_settings.rim_strength,
+                                        )
+                                        .range(0.0..=1.0)
+                                        .speed(0.02)
+                                        .prefix("Rim: "),
+                                    );
+                                    ui.checkbox(&mut state.render_settings.show_edges, "Aristas");
+                                    ui.checkbox(&mut state.render_settings.show_grid, "Grilla");
+                                });
+                            });
+                        }
+                        WorkspaceKind::Simulation => {
+                            ribbon_group(ui, "Simulación & Validación", tokens, |ui| {
+                                ui.horizontal(|ui| {
+                                    if ui.button("DFM Check").clicked() {
+                                        actions.check_printability = true;
+                                    }
+                                    ui.add_enabled(false, egui::Button::new("Cargas (Previsto)"));
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Button::new("Restricciones (Previsto)"),
+                                    );
+                                });
+                            });
+                        }
+                        WorkspaceKind::Animation => {
+                            ribbon_group(ui, "Animación & Movimiento", tokens, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Button::new("Vista Explosionada (Previsto)"),
+                                    );
+                                    ui.add_enabled(
+                                        false,
+                                        egui::Button::new("Estudio Movimiento (Previsto)"),
+                                    );
                                 });
                             });
                         }
