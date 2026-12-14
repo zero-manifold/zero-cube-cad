@@ -8,9 +8,7 @@ use crate::preferences::{LayoutPreset, PreferencesTab};
 use crate::sketch_ui::SketchState;
 use crate::theme::{ThemeMode, ThemeTokens};
 
-use super::{
-    MaterialKind, PrimitiveKind, RenderEnvPreset, TopWorkspace, UiActions, UiState, WorkspaceKind,
-};
+use super::{PrimitiveKind, RenderEnvPreset, TopWorkspace, UiActions, UiState, WorkspaceKind};
 
 pub fn draw_top_chrome(
     ctx: &egui::Context,
@@ -41,6 +39,15 @@ pub fn draw_top_chrome(
                 ui.separator();
 
                 ui.menu_button("File", |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Archivo:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut state.project_path)
+                                .desired_width(110.0)
+                                .hint_text("Part1.zcc"),
+                        );
+                    });
+                    ui.separator();
                     if ui.button("Save .zcc  (Ctrl+S)").clicked() {
                         actions.save_requested = true;
                         ui.close_menu();
@@ -168,80 +175,31 @@ pub fn draw_top_chrome(
                     ui.label("T: Toolbar | N: Properties | Ctrl+,: Preferences");
                 });
 
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(4.0);
+
+                let active_top = TopWorkspace::from_workspace(state.workspace);
+                for top in TopWorkspace::ALL {
+                    let selected = active_top == top;
+                    let text = if selected {
+                        RichText::new(top.label())
+                            .strong()
+                            .color(tokens.accent_bright)
+                    } else {
+                        RichText::new(top.label())
+                    };
+                    if ui.selectable_label(selected, text).clicked() && !selected {
+                        state.workspace = top.default_workspace();
+                    }
+                }
+
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .small_button(format!("UI: {}", state.layout_preset.code()))
-                        .on_hover_text("Cambiar perfil de interfaz (Edit -> Preferences)")
+                        .small_button("Zen")
+                        .on_hover_text("Zen Mode (F12)")
                         .clicked()
                     {
-                        state.prefs_tab = PreferencesTab::Layout;
-                        state.show_preferences = true;
-                    }
-                });
-            });
-        });
-
-    // 1. Quick Access & Engineering Bar
-    egui::TopBottomPanel::top("quick_access_bar")
-        .frame(
-            egui::Frame::NONE
-                .fill(tokens.bg_title)
-                .inner_margin(egui::Margin::symmetric(10, 4))
-                .stroke(Stroke::new(1.0_f32, tokens.border)),
-        )
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(state.can_undo, egui::Button::new("Undo"))
-                    .on_hover_text("Ctrl+Z")
-                    .clicked()
-                {
-                    actions.undo_requested = true;
-                }
-                if ui
-                    .add_enabled(state.can_redo, egui::Button::new("Redo"))
-                    .on_hover_text("Ctrl+Y")
-                    .clicked()
-                {
-                    actions.redo_requested = true;
-                }
-                ui.separator();
-
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.project_path)
-                        .desired_width(92.0)
-                        .hint_text("Part1.zcc"),
-                );
-                if ui.button("Save").on_hover_text("Ctrl+S (.zcc)").clicked() {
-                    actions.save_requested = true;
-                }
-                if ui.button("Open").on_hover_text("Ctrl+O (.zcc)").clicked() {
-                    actions.load_requested = true;
-                }
-                ui.separator();
-
-                egui::ComboBox::from_id_salt("material_combo")
-                    .selected_text(state.material.label())
-                    .width(125.0)
-                    .show_ui(ui, |ui| {
-                        for mat in [
-                            MaterialKind::Aluminum6061,
-                            MaterialKind::PlaMatte,
-                            MaterialKind::Steel1045,
-                        ] {
-                            ui.selectable_value(&mut state.material, mat, mat.label());
-                        }
-                    });
-
-                let _ = ui.button(
-                    RichText::new("fx")
-                        .italics()
-                        .strong()
-                        .color(tokens.accent_bright),
-                );
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Zen (F12)").clicked() {
                         state.zen_mode = true;
                     }
                     let theme_lbl = if state.theme_mode.is_dark() {
@@ -249,13 +207,21 @@ pub fn draw_top_chrome(
                     } else {
                         "Dark"
                     };
-                    if ui.button(theme_lbl).clicked() {
+                    if ui.small_button(theme_lbl).clicked() {
                         state.theme_mode = if state.theme_mode.is_dark() {
                             ThemeMode::Light
                         } else {
                             ThemeMode::Dark
                         };
                         actions.theme_changed = true;
+                    }
+                    if ui
+                        .small_button(format!("UI: {}", state.layout_preset.code()))
+                        .on_hover_text("Cambiar perfil de interfaz (Edit -> Preferences)")
+                        .clicked()
+                    {
+                        state.prefs_tab = PreferencesTab::Layout;
+                        state.show_preferences = true;
                     }
                     ui.label(
                         RichText::new(core_status)
@@ -279,45 +245,30 @@ pub fn draw_top_chrome(
 
 fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTokens) {
     let active_top = TopWorkspace::from_workspace(state.workspace);
+    let subs = active_top.sub_workspaces();
+    if subs.len() <= 1 {
+        return;
+    }
     egui::TopBottomPanel::top("workspace_tabs")
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_panel)
-                .inner_margin(egui::Margin::symmetric(8, 3))
+                .inner_margin(egui::Margin::symmetric(8, 2))
                 .stroke(Stroke::new(1.0_f32, tokens.border)),
         )
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for top in TopWorkspace::ALL {
-                    let selected = active_top == top;
-                    let text = if selected {
-                        RichText::new(top.label())
-                            .strong()
-                            .color(tokens.accent_bright)
-                    } else {
-                        RichText::new(top.label())
-                    };
-                    if ui.selectable_label(selected, text).clicked() && !selected {
-                        state.workspace = top.default_workspace();
+                ui.label(RichText::new("Ámbito:").small().color(tokens.text_dim));
+                for &ws in subs {
+                    let selected = state.workspace == ws;
+                    if ui
+                        .selectable_label(selected, RichText::new(ws.label()).small())
+                        .clicked()
+                    {
+                        state.workspace = ws;
                     }
                 }
             });
-            let subs = active_top.sub_workspaces();
-            if subs.len() > 1 {
-                ui.add_space(2.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Ámbito:").small().color(tokens.text_dim));
-                    for &ws in subs {
-                        let selected = state.workspace == ws;
-                        if ui
-                            .selectable_label(selected, RichText::new(ws.label()).small())
-                            .clicked()
-                        {
-                            state.workspace = ws;
-                        }
-                    }
-                });
-            }
         });
 }
 
@@ -401,6 +352,21 @@ fn draw_ribbon_bar(
                                     }
                                     if ui.small_button("3MF Out").clicked() {
                                         actions.export_3mf = true;
+                                    }
+                                });
+                            });
+                        }
+                        WorkspaceKind::Assembly => {
+                            ribbon_group(ui, "Ensamblaje & Mates", tokens, |ui| {
+                                ui.horizontal(|ui| {
+                                    if ui.button("+ Insertar Parte Activa").clicked() {
+                                        actions.assembly_insert = true;
+                                    }
+                                    if ui.button("STEP Out").clicked() {
+                                        actions.export_step = true;
+                                    }
+                                    if ui.button("STEP In").clicked() {
+                                        actions.import_step = true;
                                     }
                                 });
                             });

@@ -41,7 +41,7 @@ use crate::feature_op::{
 };
 use crate::preferences::draw_preferences_window;
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
-use crate::sketch_ui::{draw_sketch_hud_and_canvas, SketchState};
+use crate::sketch_ui::{draw_reference_planes_3d, draw_sketch_hud_and_canvas, SketchState};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
     draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
@@ -123,7 +123,9 @@ impl ZeroCubeApp {
             drawing: DrawingState::default(),
             assembly: AssemblyState::default(),
         };
-        app.rebuild_active();
+        if app.ui_state.active_entity_id.is_some() {
+            app.rebuild_active();
+        }
         app
     }
 
@@ -432,6 +434,7 @@ impl eframe::App for ZeroCubeApp {
             create_bspline_patch: false,
             run_ssi: false,
             finish_sketch: false,
+            assembly_insert: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -448,6 +451,7 @@ impl eframe::App for ZeroCubeApp {
             draw_model_browser(
                 ctx,
                 &mut self.ui_state,
+                &mut self.sketch,
                 &mut self.camera,
                 tokens,
                 &mut actions,
@@ -677,7 +681,7 @@ impl eframe::App for ZeroCubeApp {
         } else {
             if self.ui_state.workspace == WorkspaceKind::Assembly {
                 let asm_acts = draw_assembly_panel(ctx, &mut self.assembly, &tokens);
-                if asm_acts.insert_active {
+                if asm_acts.insert_active || actions.assembly_insert {
                     if let Some(ref m) = self.mesh {
                         let name = self.ui_state.primitive.node_name();
                         self.assembly.insert_part(name, m);
@@ -707,10 +711,16 @@ impl eframe::App for ZeroCubeApp {
                     }
                     let gizmo_busy = asm_gizmo_busy
                         || draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
+                    let in_sketch_draw = self.ui_state.workspace == WorkspaceKind::Sketch
+                        && !self.sketch.awaiting_plane;
                     let response = ui.interact(
                         rect,
                         ui.id().with("viewport_drag"),
-                        egui::Sense::click_and_drag(),
+                        if in_sketch_draw {
+                            egui::Sense::drag()
+                        } else {
+                            egui::Sense::click_and_drag()
+                        },
                     );
 
                     if response.secondary_clicked() {
@@ -792,6 +802,29 @@ impl eframe::App for ZeroCubeApp {
                         self.commit_history();
                         self.rebuild_active();
                     }
+                    let show_planes = self.ui_state.show_origin
+                        || (self.ui_state.workspace == WorkspaceKind::Sketch
+                            && self.sketch.awaiting_plane);
+                    if show_planes
+                        && (self.ui_state.workspace != WorkspaceKind::Sketch
+                            || self.sketch.awaiting_plane)
+                    {
+                        let awaiting = self.ui_state.workspace == WorkspaceKind::Sketch
+                            && self.sketch.awaiting_plane;
+                        if let Some(pl) = draw_reference_planes_3d(
+                            ctx,
+                            rect,
+                            &self.camera,
+                            awaiting,
+                            self.sketch.plane,
+                            tokens,
+                        ) {
+                            self.sketch.plane = pl;
+                            self.sketch.awaiting_plane = false;
+                            pl.align_camera(&mut self.camera);
+                        }
+                    }
+
                     if actions.finish_sketch
                         || (self.ui_state.workspace == WorkspaceKind::Sketch
                             && draw_sketch_hud_and_canvas(
