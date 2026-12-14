@@ -11,6 +11,7 @@ mod drawing;
 mod feature_ghost;
 mod feature_op;
 mod icons;
+mod ipc_dispatch;
 mod picking;
 mod preferences;
 mod protocol;
@@ -544,173 +545,22 @@ impl eframe::App for ZeroCubeApp {
                 self.mesh = None;
             }
         }
-        let modify_cmd = if actions.apply_chamfer {
-            let edge_idx = self.ui_state.selected_edge_index.unwrap_or(0) % 12;
-            Some(Command::ChamferBox {
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                edge_indices: vec![edge_idx],
-                distance: self.ui_state.chamfer_distance,
-                angle_deg: self.ui_state.chamfer_angle,
-            })
-        } else if actions.apply_fillet {
-            let edge_idx = self.ui_state.selected_edge_index.unwrap_or(0) % 12;
-            Some(Command::FilletBox {
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                edge_indices: vec![edge_idx],
-                radius: self.ui_state.fillet_radius,
-                segments: 8,
-            })
-        } else if actions.apply_shell {
-            Some(Command::ShellBox {
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                open_face_indices: vec![1],
-                thickness: self.ui_state.shell_thickness,
-            })
-        } else if actions.apply_pattern {
-            Some(Command::PatternBox {
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                circular: self.ui_state.pattern_circular,
-                count1: self.ui_state.pattern_count,
-                spacing1: self.ui_state.pattern_spacing,
-                count2: 1,
-                spacing2: self.ui_state.pattern_spacing,
-                total_angle_deg: 360.0,
-            })
-        } else if actions.export_step {
-            Some(Command::ExportStep {
-                name: self.ui_state.primitive.node_name().to_string(),
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                material: Some(self.ui_state.material.label().to_string()),
-                density_kg_m3: Some(2700.0),
-                placement: [0.0, 0.0, 0.0],
-            })
-        } else if actions.import_step {
-            match std::fs::read_to_string("export.step") {
-                Ok(step_text) => Some(Command::ImportStep { step_text }),
-                Err(err) => {
-                    self.last_error = Some(format!("read export.step failed: {err}"));
-                    None
-                }
-            }
-        } else if actions.export_stl || actions.export_3mf {
-            let fmt = if actions.export_3mf { "3mf" } else { "stl" };
-            Some(Command::ExportMesh {
-                name: self.ui_state.primitive.node_name().to_string(),
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                format: fmt.to_string(),
-            })
-        } else if actions.apply_field_lattice {
-            let n = self.ui_state.pattern_count.clamp(2, 6);
-            let sp = self.ui_state.pattern_spacing.max(self.ui_state.width + 2.0);
-            Some(Command::FieldPatternBox {
-                width: (self.ui_state.width * 0.4).max(2.0),
-                height: (self.ui_state.height * 0.4).max(2.0),
-                depth: (self.ui_state.depth * 0.4).max(2.0),
-                counts: [n, n, 1],
-                spacing: [sp, sp, sp],
-                field_kind: if self.ui_state.pattern_circular {
-                    "gyroid".to_string()
-                } else {
-                    "radial".to_string()
-                },
-                min_scale: 0.3,
-                max_scale: 1.0,
-                threshold: 0.1,
-            })
-        } else if actions.project_hlr {
-            Some(Command::ProjectHlrBox {
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                view: "iso".to_string(),
-            })
-        } else if actions.check_printability {
-            Some(Command::CheckPrintabilityBox {
-                width: self.ui_state.width,
-                height: self.ui_state.height,
-                depth: self.ui_state.depth,
-                min_wall_mm: 0.8,
-            })
-        } else {
-            None
-        };
-        if let Some(cmd) = modify_cmd {
-            if let Some(ref mut backend) = self.backend {
-                match backend.execute(cmd) {
-                    Ok(reply) => {
-                        self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
-                        if let CorePayload::Mesh(m) = reply.payload {
-                            self.mesh = Some(Arc::new(m));
-                            self.mesh_version += 1;
-                            self.last_error = None;
-                        } else if let CorePayload::StepText { step_text } = reply.payload {
-                            if let Err(err) = std::fs::write("export.step", step_text) {
-                                self.last_error = Some(format!("write export.step failed: {err}"));
-                            } else {
-                                self.last_error = None;
-                            }
-                        } else if let CorePayload::ExportedMesh {
-                            format,
-                            content,
-                            watertight: _,
-                            slivers_removed: _,
-                        } = reply.payload
-                        {
-                            let path = if format == "3mf" {
-                                "export.3mf"
-                            } else {
-                                "export.stl"
-                            };
-                            if let Err(err) = std::fs::write(path, content) {
-                                self.last_error = Some(format!("write {path} failed: {err}"));
-                            } else {
-                                self.last_error = None;
-                            }
-                        } else if let CorePayload::HlrProjection {
-                            view,
-                            visible,
-                            hidden,
-                        } = reply.payload
-                        {
-                            self.ui_state.picked_label = Some(format!(
-                                "HLR({view}): {} vis / {} hid",
-                                visible.len(),
-                                hidden.len()
-                            ));
-                            self.last_error = None;
-                        } else if let CorePayload::Printability {
-                            printable,
-                            min_dim_mm,
-                            warnings,
-                            ..
-                        } = reply.payload
-                        {
-                            self.ui_state.picked_label = Some(if printable {
-                                format!("DFM: OK ({min_dim_mm:.1} mm)")
-                            } else {
-                                format!(
-                                    "DFM: {}",
-                                    warnings.first().map(String::as_str).unwrap_or("Warn")
-                                )
-                            });
-                            self.last_error = None;
-                        }
-                    }
-                    Err(err) => self.last_error = Some(err.to_string()),
-                }
-            }
+        let ipc_out = crate::ipc_dispatch::dispatch_ribbon_ipc(
+            &mut self.backend,
+            &mut self.ui_state,
+            &actions,
+        );
+        if let Some(ms) = ipc_out.last_ipc_ms {
+            self.last_ipc_ms = ms;
+        }
+        if let Some(m) = ipc_out.new_mesh {
+            self.mesh = Some(m);
+            self.mesh_version += 1;
+        }
+        if ipc_out.clear_error {
+            self.last_error = None;
+        } else if let Some(err) = ipc_out.last_error {
+            self.last_error = Some(err);
         }
         if actions.open_extrude {
             let id = self.ui_state.active_entity_id.unwrap_or(1);

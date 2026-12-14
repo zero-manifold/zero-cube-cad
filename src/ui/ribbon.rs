@@ -412,33 +412,14 @@ fn draw_ribbon_bar(
                                     .range(1..=12),
                             );
                             ui.checkbox(&mut state.pattern_circular, "Circ");
-                            if ui.small_button("STEP Out").clicked() {
-                                actions.export_step = true;
-                            }
-                            if ui.small_button("STEP In").clicked() {
-                                actions.import_step = true;
-                            }
-                            if ui.small_button("STL Out").clicked() {
-                                actions.export_stl = true;
-                            }
-                            if ui.small_button("3MF Out").clicked() {
-                                actions.export_3mf = true;
-                            }
-                            if ui.small_button("Field Lattice").clicked() {
-                                actions.apply_field_lattice = true;
-                            }
-                            if ui.small_button("HLR 2D").clicked() {
-                                actions.project_hlr = true;
-                            }
-                            if ui.small_button("DFM Check").clicked() {
-                                actions.check_printability = true;
-                            }
                         });
                         if let Some(lbl) = &state.picked_label {
                             ui.label(RichText::new(lbl).small().color(tokens.accent_bright));
                         }
                     });
                 });
+
+                super::ribbon_export::draw_export_check_group(ui, actions, tokens);
 
                 // Group: Work Features
                 ribbon_group(ui, "Work Features", tokens, |ui| {
@@ -469,7 +450,7 @@ fn draw_ribbon_bar(
         });
 }
 
-fn ribbon_group(
+pub(super) fn ribbon_group(
     ui: &mut egui::Ui,
     title: &str,
     tokens: ThemeTokens,
