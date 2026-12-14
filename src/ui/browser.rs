@@ -42,20 +42,6 @@ pub fn draw_model_browser(
                             if ui.small_button("Props").clicked() {
                                 state.show_properties = !state.show_properties;
                             }
-                            let ag_text = if state.show_agentic {
-                                RichText::new("Agentic").strong().color(tokens.accent_bright)
-                            } else {
-                                RichText::new("Agentic")
-                            };
-                            if ui
-                                .selectable_label(state.show_agentic, ag_text)
-                                .on_hover_text(
-                                    "Asistente Agentic transversal (funciona en todos los workspaces)",
-                                )
-                                .clicked()
-                            {
-                                state.show_agentic = !state.show_agentic;
-                            }
                         });
                     });
                     ui.add_space(4.0);
