@@ -430,6 +430,9 @@ fn draw_ribbon_bar(
                             if ui.small_button("HLR 2D").clicked() {
                                 actions.project_hlr = true;
                             }
+                            if ui.small_button("DFM Check").clicked() {
+                                actions.check_printability = true;
+                            }
                         });
                         if let Some(lbl) = &state.picked_label {
                             ui.label(RichText::new(lbl).small().color(tokens.accent_bright));

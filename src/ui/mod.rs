@@ -242,4 +242,5 @@ pub struct UiActions {
     pub export_3mf: bool,
     pub apply_field_lattice: bool,
     pub project_hlr: bool,
+    pub check_printability: bool,
 }
