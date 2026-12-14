@@ -56,3 +56,14 @@ jobs:
             echo "$out"
             python3 -c 'import json,os,sys; name=os.path.splitext(os.path.basename(sys.argv[1]))[0]; res=json.loads(sys.argv[2]); o=json.load(open("benchmarks/nanahoshi/oracle.json"))[name]; assert res["ok"] is True and res["steps_executed"]==o["steps_executed"]; assert abs(res["volume_mm3"]-o["volume_mm3"])/o["volume_mm3"]<=o["rel_tol"]; assert abs(res["mass_g"]-o["mass_g"])/o["mass_g"]<=o["rel_tol"]; assert os.path.getsize(o["step_file"])>0 and os.path.getsize(o["stl_file"])>0' "$f" "$out"
           done
+
+  check-wasm:
+    name: Check Web (wasm32)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --target wasm32-unknown-unknown
