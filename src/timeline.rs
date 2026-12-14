@@ -229,13 +229,33 @@ impl TimelineState {
 mod tests {
     use super::*;
 
-    #[test]
-    fn rollback_distinguishes_suppressed_from_rolled_back() {
+    fn sample_timeline() -> TimelineState {
         let mut tl = TimelineState::default();
+        tl.add_feature(
+            "Sketch1",
+            TimelineFeatureKind::Sketch {
+                plane: "XY".to_string(),
+                width: 20.0,
+                height: 15.0,
+            },
+        );
+        tl.add_feature(
+            "Extrude1",
+            TimelineFeatureKind::Extrude {
+                distance: 10.0,
+                symmetric: false,
+            },
+        );
         tl.add_feature(
             "Revolve2",
             TimelineFeatureKind::Revolve { angle_deg: 180.0 },
         );
+        tl
+    }
+
+    #[test]
+    fn rollback_distinguishes_suppressed_from_rolled_back() {
+        let mut tl = sample_timeline();
         tl.toggle_suppress(1);
         tl.set_rollback(2);
 
@@ -246,11 +266,7 @@ mod tests {
 
     #[test]
     fn historical_edit_rebuilds_active_params_at_rollback() {
-        let mut tl = TimelineState::default();
-        tl.add_feature(
-            "Revolve2",
-            TimelineFeatureKind::Revolve { angle_deg: 360.0 },
-        );
+        let mut tl = sample_timeline();
         // Roll back before Revolve2 and edit Sketch1 width
         tl.set_rollback(2);
         if let TimelineFeatureKind::Sketch { width, .. } = &mut tl.features[0].kind {
