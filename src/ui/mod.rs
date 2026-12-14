@@ -244,4 +244,6 @@ pub struct UiActions {
     pub apply_field_lattice: bool,
     pub project_hlr: bool,
     pub check_printability: bool,
+    pub create_torus: bool,
+    pub create_bspline_patch: bool,
 }

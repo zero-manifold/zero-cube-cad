@@ -159,6 +159,22 @@ pub enum Command {
         depth: f64,
         min_wall_mm: f64,
     },
+    CreateTorus {
+        major_radius: f64,
+        minor_radius: f64,
+        rings: u32,
+        sectors: u32,
+    },
+    #[serde(rename = "create_bspline_patch")]
+    CreateBSplinePatch {
+        degree_u: usize,
+        degree_v: usize,
+        knots_u: Vec<f64>,
+        knots_v: Vec<f64>,
+        control_points: Vec<Vec<[f64; 3]>>,
+        u_samples: u32,
+        v_samples: u32,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
