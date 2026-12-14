@@ -6,38 +6,119 @@ use crate::feature_op::ExtrudeDir;
 use crate::protocol::MeshData;
 use crate::sketch_ui::{SketchShape, SketchState};
 
-pub(crate) fn extract_profile_2d(sketch: &SketchState) -> Vec<[f32; 2]> {
+fn extract_closed_loop_from_sketch(sketch: &SketchState) -> Option<Vec<[f32; 2]>> {
     for shape in &sketch.shapes {
         if let SketchShape::Circle { center, radius, .. } = shape {
-            let n = 24;
-            return (0..n)
-                .map(|i| {
-                    let a = std::f32::consts::TAU * (i as f32 / n as f32);
-                    [
-                        center[0] as f32 + (*radius as f32) * a.cos(),
-                        center[1] as f32 + (*radius as f32) * a.sin(),
-                    ]
-                })
-                .collect();
+            if *radius > 0.05 {
+                let n = 32;
+                return Some(
+                    (0..n)
+                        .map(|i| {
+                            let a = std::f32::consts::TAU * (i as f32 / n as f32);
+                            [
+                                center[0] as f32 + (*radius as f32) * a.cos(),
+                                center[1] as f32 + (*radius as f32) * a.sin(),
+                            ]
+                        })
+                        .collect(),
+                );
+            }
         }
     }
-    vec![[-10.0, -7.5], [10.0, -7.5], [10.0, 7.5], [-10.0, 7.5]]
+
+    let segs: Vec<([f32; 2], [f32; 2])> = sketch
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            SketchShape::Line { a, b, .. } => {
+                let pa = [a[0] as f32, a[1] as f32];
+                let pb = [b[0] as f32, b[1] as f32];
+                let dx = pb[0] - pa[0];
+                let dy = pb[1] - pa[1];
+                ((dx * dx + dy * dy).sqrt() > 1e-4).then_some((pa, pb))
+            }
+            _ => None,
+        })
+        .collect();
+
+    if segs.len() < 3 {
+        return None;
+    }
+
+    let tol_sq = 0.1_f32 * 0.1_f32;
+    let dist_sq = |p: [f32; 2], q: [f32; 2]| -> f32 {
+        let dx = p[0] - q[0];
+        let dy = p[1] - q[1];
+        dx * dx + dy * dy
+    };
+
+    let mut used = vec![false; segs.len()];
+    for start_idx in 0..segs.len() {
+        if used[start_idx] {
+            continue;
+        }
+        used[start_idx] = true;
+        let start_pt = segs[start_idx].0;
+        let mut cur_end = segs[start_idx].1;
+        let mut pts = vec![start_pt];
+
+        loop {
+            if pts.len() >= 3 && dist_sq(cur_end, start_pt) <= tol_sq {
+                let area2: f32 = (0..pts.len())
+                    .map(|i| {
+                        let p = pts[i];
+                        let q = pts[(i + 1) % pts.len()];
+                        p[0] * q[1] - q[0] * p[1]
+                    })
+                    .sum();
+                if area2.abs() > 1e-3 {
+                    if area2 < 0.0 {
+                        pts.reverse();
+                    }
+                    return Some(pts);
+                }
+                break;
+            }
+            let mut next_found = None;
+            for (i, &(a, b)) in segs.iter().enumerate() {
+                if used[i] {
+                    continue;
+                }
+                if dist_sq(cur_end, a) <= tol_sq {
+                    next_found = Some((i, b));
+                    break;
+                }
+                if dist_sq(cur_end, b) <= tol_sq {
+                    next_found = Some((i, a));
+                    break;
+                }
+            }
+            let Some((ni, next_end)) = next_found else {
+                break;
+            };
+            used[ni] = true;
+            pts.push(cur_end);
+            cur_end = next_end;
+        }
+    }
+    None
+}
+
+pub(crate) fn extract_profile_2d(sketch: &SketchState) -> Vec<[f32; 2]> {
+    extract_closed_loop_from_sketch(sketch)
+        .unwrap_or_else(|| vec![[-10.0, -7.5], [10.0, -7.5], [10.0, 7.5], [-10.0, 7.5]])
 }
 
 pub(crate) fn extract_revolve_profile_2d(sketch: &SketchState) -> Vec<[f32; 2]> {
-    for shape in &sketch.shapes {
-        if let SketchShape::Circle { center, radius, .. } = shape {
-            let n = 16;
-            let cx = (center[0].abs().max(radius + 4.0)) as f32;
-            let cy = center[1] as f32;
-            let r = (*radius as f32).max(1.0);
-            return (0..n)
-                .map(|i| {
-                    let a = std::f32::consts::TAU * (i as f32 / n as f32);
-                    [cx + r * a.cos(), cy + r * a.sin()]
-                })
-                .collect();
+    if let Some(mut pts) = extract_closed_loop_from_sketch(sketch) {
+        let min_x = pts.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min);
+        if min_x <= 0.5 {
+            let shift = -min_x + 2.0;
+            for p in &mut pts {
+                p[0] += shift;
+            }
         }
+        return pts;
     }
     vec![[8.0, -6.0], [16.0, -6.0], [16.0, 6.0], [8.0, 6.0]]
 }
@@ -209,5 +290,54 @@ pub(crate) fn build_revolve_ghost(profile: &[[f32; 2]], angle_deg: f64) -> MeshD
         normals,
         indices,
         edge_lines,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_closed_line_loop_and_circle_from_sketch() {
+        let mut sketch = SketchState::default();
+        sketch.shapes.push(SketchShape::Line {
+            a: [0.0, 0.0],
+            b: [30.0, 0.0],
+            glyphs: Vec::new(),
+            has_dim: false,
+        });
+        sketch.shapes.push(SketchShape::Line {
+            a: [30.0, 0.0],
+            b: [30.0, 20.0],
+            glyphs: Vec::new(),
+            has_dim: false,
+        });
+        sketch.shapes.push(SketchShape::Line {
+            a: [30.0, 20.0],
+            b: [0.0, 20.0],
+            glyphs: Vec::new(),
+            has_dim: false,
+        });
+        sketch.shapes.push(SketchShape::Line {
+            a: [0.0, 20.0],
+            b: [0.0, 0.0],
+            glyphs: Vec::new(),
+            has_dim: false,
+        });
+        let loop_pts = extract_profile_2d(&sketch);
+        assert_eq!(loop_pts.len(), 4);
+        assert_eq!(loop_pts[0], [0.0, 0.0]);
+
+        let rev_pts = extract_revolve_profile_2d(&sketch);
+        assert!(rev_pts.iter().all(|p| p[0] > 0.5));
+
+        sketch.shapes.clear();
+        sketch.shapes.push(SketchShape::Circle {
+            center: [5.0, -3.0],
+            radius: 12.0,
+            has_dim: false,
+        });
+        let circle_pts = extract_profile_2d(&sketch);
+        assert_eq!(circle_pts.len(), 32);
     }
 }
