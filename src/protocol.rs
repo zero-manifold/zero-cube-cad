@@ -13,6 +13,14 @@ pub enum SketchConstraintSpec {
     Vertical { line: usize },
     Distance { p1: usize, p2: usize, value: f64 },
     EqualLength { l1: usize, l2: usize },
+    Coincident { p1: usize, p2: usize },
+    Parallel { l1: usize, l2: usize },
+    Perpendicular { l1: usize, l2: usize },
+    Angle { l1: usize, l2: usize, radians: f64 },
+    DistanceX { p1: usize, p2: usize, value: f64 },
+    DistanceY { p1: usize, p2: usize, value: f64 },
+    PointOnLine { point: usize, line: usize },
+    SymmetricPoints { p1: usize, p2: usize, center: usize },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -198,6 +206,14 @@ pub enum Command {
         open_face_indices: Vec<usize>,
         thickness: f64,
     },
+    SketchOp2D {
+        op: String,
+        segments: Vec<[f64; 4]>,
+        param: f64,
+        vec_a: [f64; 2],
+        vec_b: [f64; 2],
+        count: usize,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -265,6 +281,9 @@ pub enum CorePayload {
     SsiCurves {
         curves: Vec<Vec<[f64; 3]>>,
         max_residual: f64,
+    },
+    SketchSegments {
+        segments: Vec<[f64; 4]>,
     },
 }
 
