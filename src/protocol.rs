@@ -13,6 +13,14 @@ pub enum SketchConstraintSpec {
     Vertical { line: usize },
     Distance { p1: usize, p2: usize, value: f64 },
     EqualLength { l1: usize, l2: usize },
+    Coincident { p1: usize, p2: usize },
+    Parallel { l1: usize, l2: usize },
+    Perpendicular { l1: usize, l2: usize },
+    Angle { l1: usize, l2: usize, radians: f64 },
+    DistanceX { p1: usize, p2: usize, value: f64 },
+    DistanceY { p1: usize, p2: usize, value: f64 },
+    PointOnLine { point: usize, line: usize },
+    SymmetricPoints { p1: usize, p2: usize, center: usize },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

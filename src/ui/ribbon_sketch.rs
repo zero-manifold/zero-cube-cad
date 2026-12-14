@@ -3,7 +3,7 @@
 use eframe::egui::{self, RichText};
 
 use crate::camera::OrbitCamera;
-use crate::sketch_ui::{SketchPlane, SketchState, SketchTool};
+use crate::sketch_ui::{ConstraintGlyph, SketchPlane, SketchState, SketchTool};
 use crate::theme::ThemeTokens;
 
 use super::ribbon::ribbon_group;
@@ -55,6 +55,13 @@ pub(super) fn draw_sketch_ribbon(
             });
             ui.horizontal(|ui| {
                 ui.checkbox(&mut sketch.grid_snap, "Snap");
+                ui.checkbox(&mut sketch.construction_mode, "Constructiva");
+                if ui.small_button("H").on_hover_text("Horizontal").clicked() {
+                    sketch.apply_constraint_glyph(ConstraintGlyph::Horizontal);
+                }
+                if ui.small_button("V").on_hover_text("Vertical").clicked() {
+                    sketch.apply_constraint_glyph(ConstraintGlyph::Vertical);
+                }
                 if ui.small_button("Clear").clicked() {
                     sketch.shapes.clear();
                     sketch.pending_pts.clear();

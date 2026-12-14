@@ -37,15 +37,19 @@ pub enum SketchTool {
     Rectangle,
     Circle,
     Arc,
+    Slot,
+    Polygon,
 }
 
 impl SketchTool {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Select,
         Self::Line,
         Self::Rectangle,
         Self::Circle,
         Self::Arc,
+        Self::Slot,
+        Self::Polygon,
     ];
 
     pub fn label(self) -> &'static str {
@@ -55,6 +59,8 @@ impl SketchTool {
             Self::Rectangle => "Rect",
             Self::Circle => "Circle",
             Self::Arc => "Arc",
+            Self::Slot => "Slot",
+            Self::Polygon => "Polygon",
         }
     }
 }
@@ -113,6 +119,7 @@ pub struct SketchState {
     pub plane: SketchPlane,
     pub tool: SketchTool,
     pub grid_snap: bool,
+    pub construction_mode: bool,
     pub px_per_mm: f32,
     pub shapes: Vec<SketchShape>,
     pub pending_pts: Vec<[f64; 2]>,
@@ -127,6 +134,7 @@ impl Default for SketchState {
             plane: SketchPlane::Xy,
             tool: SketchTool::Line,
             grid_snap: true,
+            construction_mode: false,
             px_per_mm: 8.0,
             shapes: vec![
                 SketchShape::Line {
@@ -194,6 +202,26 @@ impl SketchState {
         }
 
         (p, hv)
+    }
+
+    pub fn apply_constraint_glyph(&mut self, glyph: ConstraintGlyph) {
+        let Some(idx) = self.selected else {
+            return;
+        };
+        if let Some(SketchShape::Line { a, b, glyphs, .. }) = self.shapes.get_mut(idx) {
+            match glyph {
+                ConstraintGlyph::Horizontal => {
+                    b[1] = a[1];
+                }
+                ConstraintGlyph::Vertical => {
+                    b[0] = a[0];
+                }
+                ConstraintGlyph::Dimension => {}
+            }
+            if !glyphs.contains(&glyph) {
+                glyphs.push(glyph);
+            }
+        }
     }
 
     pub fn apply_live_dimension(&mut self, value: f64) {
@@ -376,6 +404,69 @@ pub fn draw_sketch_hud_and_canvas(
                             });
                             sketch.selected = Some(sketch.shapes.len() - 1);
                             sketch.dim_input = format!("{r:.2}");
+                            sketch.pending_pts.clear();
+                        }
+                    }
+                    SketchTool::Slot => {
+                        sketch.pending_pts.push(snapped);
+                        if sketch.pending_pts.len() >= 2 {
+                            let c1 = sketch.pending_pts[0];
+                            let c2 = sketch.pending_pts[1];
+                            let dx = c2[0] - c1[0];
+                            let dy = c2[1] - c1[1];
+                            let len = dx.hypot(dy).max(1.0);
+                            let r = (len * 0.2).clamp(1.5, 6.0);
+                            let nx = -dy / len * r;
+                            let ny = dx / len * r;
+                            let a0 = ny.atan2(nx);
+                            sketch.shapes.push(SketchShape::Line {
+                                a: [c1[0] + nx, c1[1] + ny],
+                                b: [c2[0] + nx, c2[1] + ny],
+                                glyphs: Vec::new(),
+                                has_dim: false,
+                            });
+                            sketch.shapes.push(SketchShape::Line {
+                                a: [c2[0] - nx, c2[1] - ny],
+                                b: [c1[0] - nx, c1[1] - ny],
+                                glyphs: Vec::new(),
+                                has_dim: false,
+                            });
+                            sketch.shapes.push(SketchShape::Arc {
+                                center: c2,
+                                radius: r,
+                                start_angle: a0 - std::f64::consts::PI,
+                                end_angle: a0,
+                                has_dim: false,
+                            });
+                            sketch.shapes.push(SketchShape::Arc {
+                                center: c1,
+                                radius: r,
+                                start_angle: a0,
+                                end_angle: a0 + std::f64::consts::PI,
+                                has_dim: false,
+                            });
+                            sketch.pending_pts.clear();
+                        }
+                    }
+                    SketchTool::Polygon => {
+                        sketch.pending_pts.push(snapped);
+                        if sketch.pending_pts.len() >= 2 {
+                            let c = sketch.pending_pts[0];
+                            let p = sketch.pending_pts[1];
+                            let r = (p[0] - c[0]).hypot(p[1] - c[1]).max(1.0);
+                            let base_a = (p[1] - c[1]).atan2(p[0] - c[0]);
+                            let sides = 6_usize;
+                            for i in 0..sides {
+                                let a0 = base_a + (i as f64 / sides as f64) * std::f64::consts::TAU;
+                                let a1 = base_a
+                                    + ((i + 1) as f64 / sides as f64) * std::f64::consts::TAU;
+                                sketch.shapes.push(SketchShape::Line {
+                                    a: [c[0] + r * a0.cos(), c[1] + r * a0.sin()],
+                                    b: [c[0] + r * a1.cos(), c[1] + r * a1.sin()],
+                                    glyphs: Vec::new(),
+                                    has_dim: false,
+                                });
+                            }
                             sketch.pending_pts.clear();
                         }
                     }
