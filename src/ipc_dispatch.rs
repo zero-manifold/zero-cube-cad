@@ -21,33 +21,56 @@ pub(crate) fn dispatch_ribbon_ipc(
 ) -> IpcOutcome {
     let mut out = IpcOutcome::default();
     let modify_cmd = if actions.apply_chamfer {
-        let edge_idx = ui_state.selected_edge_index.unwrap_or(0) % 12;
-        Some(Command::ChamferBox {
-            width: ui_state.width,
-            height: ui_state.height,
-            depth: ui_state.depth,
-            edge_indices: vec![edge_idx],
-            distance: ui_state.chamfer_distance,
-            angle_deg: ui_state.chamfer_angle,
-        })
+        let edge_idx = ui_state.selected_edge_index.unwrap_or(0);
+        if ui_state.active_entity_id.is_some() {
+            Some(Command::ChamferActive {
+                edge_indices: vec![edge_idx],
+                distance: ui_state.chamfer_distance,
+                angle_deg: ui_state.chamfer_angle,
+            })
+        } else {
+            Some(Command::ChamferBox {
+                width: ui_state.width,
+                height: ui_state.height,
+                depth: ui_state.depth,
+                edge_indices: vec![edge_idx % 12],
+                distance: ui_state.chamfer_distance,
+                angle_deg: ui_state.chamfer_angle,
+            })
+        }
     } else if actions.apply_fillet {
-        let edge_idx = ui_state.selected_edge_index.unwrap_or(0) % 12;
-        Some(Command::FilletBox {
-            width: ui_state.width,
-            height: ui_state.height,
-            depth: ui_state.depth,
-            edge_indices: vec![edge_idx],
-            radius: ui_state.fillet_radius,
-            segments: 8,
-        })
+        let edge_idx = ui_state.selected_edge_index.unwrap_or(0);
+        if ui_state.active_entity_id.is_some() {
+            Some(Command::FilletActive {
+                edge_indices: vec![edge_idx],
+                radius: ui_state.fillet_radius,
+                segments: 8,
+            })
+        } else {
+            Some(Command::FilletBox {
+                width: ui_state.width,
+                height: ui_state.height,
+                depth: ui_state.depth,
+                edge_indices: vec![edge_idx % 12],
+                radius: ui_state.fillet_radius,
+                segments: 8,
+            })
+        }
     } else if actions.apply_shell {
-        Some(Command::ShellBox {
-            width: ui_state.width,
-            height: ui_state.height,
-            depth: ui_state.depth,
-            open_face_indices: vec![1],
-            thickness: ui_state.shell_thickness,
-        })
+        if ui_state.active_entity_id.is_some() {
+            Some(Command::ShellActive {
+                open_face_indices: vec![1],
+                thickness: ui_state.shell_thickness,
+            })
+        } else {
+            Some(Command::ShellBox {
+                width: ui_state.width,
+                height: ui_state.height,
+                depth: ui_state.depth,
+                open_face_indices: vec![1],
+                thickness: ui_state.shell_thickness,
+            })
+        }
     } else if actions.apply_pattern {
         Some(Command::PatternBox {
             width: ui_state.width,
