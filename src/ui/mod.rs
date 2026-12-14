@@ -316,7 +316,7 @@ impl Default for UiState {
             material: MaterialKind::Aluminum6061,
             theme_mode: ThemeMode::Dark,
             zen_mode: false,
-            show_properties: true,
+            show_properties: false,
             tree_filter: String::new(),
             primitive: PrimitiveKind::Box,
             width: 20.0,
@@ -389,4 +389,5 @@ pub struct UiActions {
     pub create_bspline_patch: bool,
     pub run_ssi: bool,
     pub finish_sketch: bool,
+    pub assembly_insert: bool,
 }

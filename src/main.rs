@@ -434,6 +434,7 @@ impl eframe::App for ZeroCubeApp {
             create_bspline_patch: false,
             run_ssi: false,
             finish_sketch: false,
+            assembly_insert: false,
         };
 
         if !self.ui_state.zen_mode {
@@ -680,7 +681,7 @@ impl eframe::App for ZeroCubeApp {
         } else {
             if self.ui_state.workspace == WorkspaceKind::Assembly {
                 let asm_acts = draw_assembly_panel(ctx, &mut self.assembly, &tokens);
-                if asm_acts.insert_active {
+                if asm_acts.insert_active || actions.assembly_insert {
                     if let Some(ref m) = self.mesh {
                         let name = self.ui_state.primitive.node_name();
                         self.assembly.insert_part(name, m);

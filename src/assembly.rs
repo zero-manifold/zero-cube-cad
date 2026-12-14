@@ -193,94 +193,107 @@ pub fn draw_assembly_panel(
 ) -> AssemblyActions {
     let mut actions = AssemblyActions::default();
 
-    egui::Window::new("Assembly — Multi-Body & Mates")
-        .default_pos(Pos2::new(270.0, 140.0))
-        .default_width(280.0)
+    egui::SidePanel::right("assembly_panel")
+        .default_width(265.0)
         .frame(
-            egui::Frame::window(&ctx.style())
-                .fill(tokens.bg_panel)
-                .stroke(Stroke::new(1.0_f32, tokens.border)),
+            egui::Frame::NONE
+                .fill(tokens.bg_viewport)
+                .inner_margin(egui::Margin::same(6)),
         )
         .show(ctx, |ui| {
-            if ui.button("+ Insertar Parte Activa").clicked() {
-                actions.insert_active = true;
-            }
-            ui.separator();
-
-            for idx in 0..state.parts.len() {
-                let is_sel = state.selected == Some(idx);
-                let tag = if state.parts[idx].grounded {
-                    " [Fija]"
-                } else {
-                    ""
-                };
-                if ui
-                    .selectable_label(is_sel, format!("{}{tag}", state.parts[idx].name))
-                    .clicked()
-                {
-                    state.selected = Some(idx);
-                }
-            }
-
-            if let Some(sel) = state.selected {
-                if let Some(part) = state.parts.get_mut(sel) {
+            egui::Frame::NONE
+                .fill(tokens.bg_panel)
+                .corner_radius(egui::CornerRadius::same(8))
+                .inner_margin(egui::Margin::same(8))
+                .stroke(Stroke::new(1.0_f32, tokens.border))
+                .show(ui, |ui| {
+                    ui.strong("Ensamblaje — Mates");
+                    ui.add_space(4.0);
+                    if ui.button("+ Insertar Parte Activa").clicked() {
+                        actions.insert_active = true;
+                    }
                     ui.separator();
-                    ui.label(RichText::new(format!("Transform: {}", part.name)).strong());
-                    ui.horizontal(|ui| {
-                        for (lbl, c) in [("X:", 0), ("Y:", 1), ("Z:", 2)] {
+
+                    for idx in 0..state.parts.len() {
+                        let is_sel = state.selected == Some(idx);
+                        let tag = if state.parts[idx].grounded {
+                            " [Fija]"
+                        } else {
+                            ""
+                        };
+                        if ui
+                            .selectable_label(is_sel, format!("{}{tag}", state.parts[idx].name))
+                            .clicked()
+                        {
+                            state.selected = Some(idx);
+                        }
+                    }
+
+                    if let Some(sel) = state.selected {
+                        if let Some(part) = state.parts.get_mut(sel) {
+                            ui.separator();
+                            ui.label(RichText::new(format!("Transform: {}", part.name)).strong());
+                            ui.horizontal(|ui| {
+                                for (lbl, c) in [("X:", 0), ("Y:", 1), ("Z:", 2)] {
+                                    if ui
+                                        .add(
+                                            egui::DragValue::new(&mut part.translation[c])
+                                                .prefix(lbl)
+                                                .speed(0.5),
+                                        )
+                                        .changed()
+                                    {
+                                        actions.changed = true;
+                                    }
+                                }
+                            });
                             if ui
                                 .add(
-                                    egui::DragValue::new(&mut part.translation[c])
-                                        .prefix(lbl)
-                                        .speed(0.5),
+                                    egui::DragValue::new(&mut part.yaw_deg)
+                                        .prefix("Yaw°:")
+                                        .speed(1.0),
                                 )
                                 .changed()
                             {
                                 actions.changed = true;
                             }
-                        }
-                    });
-                    if ui
-                        .add(
-                            egui::DragValue::new(&mut part.yaw_deg)
-                                .prefix("Yaw°:")
-                                .speed(1.0),
-                        )
-                        .changed()
-                    {
-                        actions.changed = true;
-                    }
 
-                    if sel > 0 && !part.grounded {
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            ui.label("Mate con Parte 1:");
-                            ui.add(
-                                egui::DragValue::new(&mut state.mate_offset)
-                                    .prefix("off:")
-                                    .speed(0.5),
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            if ui.small_button("Coincident Z").clicked()
-                                && state.apply_mate(0, sel, MateKind::CoincidentZ, 0.0)
-                            {
-                                actions.changed = true;
+                            if sel > 0 && !part.grounded {
+                                ui.separator();
+                                ui.horizontal(|ui| {
+                                    ui.label("Mate con Parte 1:");
+                                    ui.add(
+                                        egui::DragValue::new(&mut state.mate_offset)
+                                            .prefix("off:")
+                                            .speed(0.5),
+                                    );
+                                });
+                                ui.horizontal(|ui| {
+                                    if ui.small_button("Coincident Z").clicked()
+                                        && state.apply_mate(0, sel, MateKind::CoincidentZ, 0.0)
+                                    {
+                                        actions.changed = true;
+                                    }
+                                    if ui.small_button("Concentric XY").clicked()
+                                        && state.apply_mate(0, sel, MateKind::ConcentricXY, 0.0)
+                                    {
+                                        actions.changed = true;
+                                    }
+                                    if ui.small_button("Dist X").clicked()
+                                        && state.apply_mate(
+                                            0,
+                                            sel,
+                                            MateKind::DistanceX,
+                                            state.mate_offset,
+                                        )
+                                    {
+                                        actions.changed = true;
+                                    }
+                                });
                             }
-                            if ui.small_button("Concentric XY").clicked()
-                                && state.apply_mate(0, sel, MateKind::ConcentricXY, 0.0)
-                            {
-                                actions.changed = true;
-                            }
-                            if ui.small_button("Dist X").clicked()
-                                && state.apply_mate(0, sel, MateKind::DistanceX, state.mate_offset)
-                            {
-                                actions.changed = true;
-                            }
-                        });
+                        }
                     }
-                }
-            }
+                });
         });
 
     actions
