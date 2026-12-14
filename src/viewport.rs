@@ -19,6 +19,8 @@ struct Uniforms {
     eye_pos: [f32; 4],
     ghost_color: [f32; 4],
     base_color: [f32; 4],
+    render_params: [f32; 4],
+    env_color: [f32; 4],
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +80,8 @@ impl ViewportResources {
                 eye_pos: [0.0, 0.0, 0.0, 1.0],
                 ghost_color: [0.22, 0.74, 0.98, 0.35],
                 base_color: [0.76, 0.80, 0.85, 0.45],
+                render_params: [0.0, 0.35, 0.32, 1.0],
+                env_color: [0.88, 0.92, 0.98, 0.40],
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -358,6 +362,10 @@ pub struct ViewportCallback {
     pub camera: OrbitCamera,
     pub aspect: f32,
     pub material_color: [f32; 4],
+    pub render_params: [f32; 4],
+    pub env_color: [f32; 4],
+    pub show_edges: bool,
+    pub show_grid: bool,
     pub mesh: Option<(u64, Arc<MeshData>)>,
     pub ghost: Option<(u64, Arc<GhostMeshData>)>,
 }
@@ -401,6 +409,8 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
                     eye_pos: [eye.x, eye.y, eye.z, 1.0],
                     ghost_color,
                     base_color: self.material_color,
+                    render_params: self.render_params,
+                    env_color: self.env_color,
                 }),
             );
         }
@@ -417,10 +427,12 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
             return;
         };
 
-        render_pass.set_pipeline(&res.line_pipeline);
-        render_pass.set_bind_group(0, &res.bind_group, &[]);
-        render_pass.set_vertex_buffer(0, res.grid_vb.slice(..));
-        render_pass.draw(0..res.grid_vertex_count, 0..1);
+        if self.show_grid {
+            render_pass.set_pipeline(&res.line_pipeline);
+            render_pass.set_bind_group(0, &res.bind_group, &[]);
+            render_pass.set_vertex_buffer(0, res.grid_vb.slice(..));
+            render_pass.draw(0..res.grid_vertex_count, 0..1);
+        }
 
         if let (Some(vb), Some(ib)) = (&res.mesh_vb, &res.mesh_ib) {
             render_pass.set_pipeline(&res.mesh_pipeline);
@@ -430,11 +442,13 @@ impl egui_wgpu::CallbackTrait for ViewportCallback {
             render_pass.draw_indexed(0..res.mesh_index_count, 0, 0..1);
         }
 
-        if let Some(edge_vb) = &res.edge_vb {
-            render_pass.set_pipeline(&res.line_pipeline);
-            render_pass.set_bind_group(0, &res.bind_group, &[]);
-            render_pass.set_vertex_buffer(0, edge_vb.slice(..));
-            render_pass.draw(0..res.edge_vertex_count, 0..1);
+        if self.show_edges {
+            if let Some(edge_vb) = &res.edge_vb {
+                render_pass.set_pipeline(&res.line_pipeline);
+                render_pass.set_bind_group(0, &res.bind_group, &[]);
+                render_pass.set_vertex_buffer(0, edge_vb.slice(..));
+                render_pass.draw(0..res.edge_vertex_count, 0..1);
+            }
         }
 
         if let (Some(vb), Some(ib)) = (&res.ghost_vb, &res.ghost_ib) {

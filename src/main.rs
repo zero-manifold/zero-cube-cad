@@ -445,7 +445,13 @@ impl eframe::App for ZeroCubeApp {
                 &mut actions,
             );
             draw_bottom_timeline(ctx, &mut self.ui_state, tokens, &mut actions);
-            draw_model_browser(ctx, &mut self.ui_state, tokens, &mut actions);
+            draw_model_browser(
+                ctx,
+                &mut self.ui_state,
+                &mut self.camera,
+                tokens,
+                &mut actions,
+            );
             draw_properties_panel(
                 ctx,
                 &mut self.ui_state,
@@ -453,7 +459,12 @@ impl eframe::App for ZeroCubeApp {
                 self.last_error.as_deref(),
                 &mut actions,
             );
-            match draw_feature_property_panel(ctx, &mut self.feature_op, tokens) {
+            match draw_feature_property_panel(
+                ctx,
+                &mut self.feature_op,
+                tokens,
+                self.ui_state.layout_preset.op_panel_side(),
+            ) {
                 FeaturePanelAction::Confirm => {
                     if let Some(op) = &self.feature_op.active {
                         let hw = (self.ui_state.width * 0.5).max(1.0);
@@ -732,12 +743,28 @@ impl eframe::App for ZeroCubeApp {
                         .as_ref()
                         .map(|g| (self.feature_op.ghost_version, Arc::clone(g)));
                     let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
+                    let is_render_ws = self.ui_state.workspace == WorkspaceKind::Render;
+                    let rs = self.ui_state.render_settings;
+                    let env_rgb = rs.env_preset.env_rgb();
                     let cb = egui_wgpu::Callback::new_paint_callback(
                         rect,
                         ViewportCallback {
                             camera: self.camera,
                             aspect,
                             material_color: self.ui_state.material.viewport_color(),
+                            render_params: [
+                                if is_render_ws { 1.0 } else { 0.0 },
+                                rs.metallic,
+                                rs.roughness,
+                                rs.exposure,
+                            ],
+                            env_color: [env_rgb[0], env_rgb[1], env_rgb[2], rs.rim_strength],
+                            show_edges: !is_render_ws || rs.show_edges,
+                            show_grid: if is_render_ws {
+                                rs.show_grid
+                            } else {
+                                self.ui_state.show_origin
+                            },
                             mesh,
                             ghost,
                         },

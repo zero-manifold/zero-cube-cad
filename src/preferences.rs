@@ -7,6 +7,12 @@ use crate::navigation::{NavigationScheme, UnitSystem};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{UiActions, UiState};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpPanelSide {
+    Left,
+    Right,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LayoutPreset {
     In3D,
@@ -57,6 +63,13 @@ impl LayoutPreset {
             Self::Os3d => "Toolbar única plana de 1 fila, árbol dividido y barra de herramientas derecha.",
             Self::Nx3d => "Resource Bar vertical estrecha a la izquierda y filtros rápidos de selección.",
             Self::B3d => "Sin Ribbon grueso: barra lateral T en viewport, panel N y Outliner a la derecha.",
+        }
+    }
+
+    pub fn op_panel_side(self) -> OpPanelSide {
+        match self {
+            Self::F3d | Self::B3d => OpPanelSide::Right,
+            Self::In3D | Self::Sw3d | Self::Os3d | Self::Nx3d => OpPanelSide::Left,
         }
     }
 }
