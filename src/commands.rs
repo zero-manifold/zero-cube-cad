@@ -32,6 +32,7 @@ pub enum AppCommand {
     SketchCircle,
     SketchArc,
     ExitSketch,
+    BenchmarkBracketStep,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -180,6 +181,12 @@ pub const COMMANDS: &[CommandDef] = &[
         title: "File: Open .zcc",
         shortcut: "Ctrl+O",
         category: "File",
+    },
+    CommandDef {
+        id: AppCommand::BenchmarkBracketStep,
+        title: "Benchmark: Bracket 60x40x8 + STEP Export",
+        shortcut: "",
+        category: "Benchmark",
     },
 ];
 
