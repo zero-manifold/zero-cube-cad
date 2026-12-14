@@ -1,4 +1,4 @@
-//! 3D viewport navigation schemes (FreeCAD/CAD/Blender presets) and unit systems.
+//! 3D viewport navigation schemes and unit systems.
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};

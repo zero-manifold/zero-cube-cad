@@ -1,4 +1,4 @@
-//! IPC dispatch helpers for Ribbon modify, export, HLR, and DFM actions (`[d7]`).
+//! IPC dispatch helpers for Ribbon modify, export, HLR, and DFM actions.
 
 use std::sync::Arc;
 

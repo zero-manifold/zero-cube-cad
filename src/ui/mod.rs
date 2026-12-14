@@ -5,6 +5,7 @@ mod overlays;
 mod properties;
 mod ribbon;
 mod ribbon_export;
+mod ribbon_model3d;
 mod ribbon_sketch;
 
 pub use browser::draw_model_browser;
