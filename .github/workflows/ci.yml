@@ -41,3 +41,28 @@ jobs:
       - name: Run tests
         if: steps.check_cargo.outputs.exists == 'true'
         run: cargo test
+
+      - name: Run $nanahoshi headless benchmarks (STEP + STL)
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: |
+          git clone --depth 1 --branch release/0.1.x "https://github.com/${{ github.repository_owner }}/zero-cube-core.git" _core_ci
+          cargo build --manifest-path _core_ci/Cargo.toml --release -p zc-server
+          cargo build --release
+          cp _core_ci/target/release/zc-server target/release/zc-server
+          for f in benchmarks/nanahoshi/exercise_*.json; do
+            echo "Running $f..."
+            out=$(./target/release/zero-cube-cad --headless "$f")
+            echo "$out"
+            python3 - "$f" "$out" << 'EOF'
+          import json, os, sys
+          name = os.path.splitext(os.path.basename(sys.argv[1]))[0]
+          res = json.loads(sys.argv[2])
+          oracle = json.load(open("benchmarks/nanahoshi/oracle.json"))[name]
+          assert res["ok"] is True
+          assert res["steps_executed"] == oracle["steps_executed"], (res, oracle)
+          assert abs(res["volume_mm3"] - oracle["volume_mm3"]) / oracle["volume_mm3"] <= oracle["rel_tol"]
+          assert abs(res["mass_g"] - oracle["mass_g"]) / oracle["mass_g"] <= oracle["rel_tol"]
+          assert os.path.getsize(oracle["step_file"]) > 0
+          assert os.path.getsize(oracle["stl_file"]) > 0
+          EOF
+          done

@@ -1,0 +1,11 @@
+[
+  {"op":"new_sketch","plane":"xy"},
+  {"op":"sketch_rect","cx":0,"cy":0,"width":80,"height":50,"construction":false},
+  {"op":"close_sketch"},
+  {"op":"extrude","distance":10,"symmetric":false},
+  {"op":"chamfer_corners","distance":5},
+  {"op":"drill_countersink","use_construction_points":false,"centers":[[-25,0],[25,0]],"through_diameter":8,"countersink_diameter":8,"countersink_angle_deg":90},
+  {"op":"compute_mass","density_g_cm3":7.85},
+  {"op":"export_step","path":"target/nanahoshi_out/exercise_02.step"},
+  {"op":"export_stl","path":"target/nanahoshi_out/exercise_02.stl"}
+]

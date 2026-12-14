@@ -239,6 +239,8 @@ pub enum CorePayload {
         mass_g: f64,
         construction_points: usize,
         step_bytes: usize,
+        #[serde(default)]
+        exported_files: Vec<String>,
     },
 }
 

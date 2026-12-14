@@ -44,9 +44,11 @@ fn execute_script_file(path: &str) -> i32 {
                 mass_g,
                 construction_points,
                 step_bytes,
+                exported_files,
             } => {
                 println!(
-                    "{{\"ok\":true,\"steps_executed\":{steps_executed},\"volume_mm3\":{volume_mm3:.4},\"mass_g\":{mass_g:.4},\"construction_points\":{construction_points},\"step_bytes\":{step_bytes}}}"
+                    "{{\"ok\":true,\"steps_executed\":{steps_executed},\"volume_mm3\":{volume_mm3:.4},\"mass_g\":{mass_g:.4},\"construction_points\":{construction_points},\"step_bytes\":{step_bytes},\"exported_files\":{}}}",
+                    serde_json::to_string(&exported_files).unwrap_or_else(|_| "[]".to_string())
                 );
                 0
             }

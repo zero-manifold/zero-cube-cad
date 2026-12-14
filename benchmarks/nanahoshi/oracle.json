@@ -1,0 +1,26 @@
+{
+  "exercise_01": {
+    "steps_executed": 13,
+    "volume_mm3": 37586.5939,
+    "mass_g": 101.4838,
+    "rel_tol": 0.001,
+    "step_file": "target/nanahoshi_out/exercise_01.step",
+    "stl_file": "target/nanahoshi_out/exercise_01.stl"
+  },
+  "exercise_02": {
+    "steps_executed": 9,
+    "volume_mm3": 38494.6907,
+    "mass_g": 302.1833,
+    "rel_tol": 0.001,
+    "step_file": "target/nanahoshi_out/exercise_02.step",
+    "stl_file": "target/nanahoshi_out/exercise_02.stl"
+  },
+  "exercise_03": {
+    "steps_executed": 8,
+    "volume_mm3": 31516.4575,
+    "mass_g": 85.0944,
+    "rel_tol": 0.003,
+    "step_file": "target/nanahoshi_out/exercise_03.step",
+    "stl_file": "target/nanahoshi_out/exercise_03.stl"
+  }
+}
