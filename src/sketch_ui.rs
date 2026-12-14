@@ -124,7 +124,6 @@ pub struct SketchState {
     pub tool: SketchTool,
     pub grid_snap: bool,
     pub construction_mode: bool,
-    pub px_per_mm: f32,
     pub shapes: Vec<SketchShape>,
     pub pending_pts: Vec<[f64; 2]>,
     pub selected: Option<usize>,
@@ -140,7 +139,6 @@ impl Default for SketchState {
             tool: SketchTool::Line,
             grid_snap: true,
             construction_mode: false,
-            px_per_mm: 8.0,
             shapes: Vec::new(),
             pending_pts: Vec::new(),
             selected: None,
@@ -694,10 +692,12 @@ pub fn draw_reference_planes_3d(
     tokens: ThemeTokens,
 ) -> Option<SketchPlane> {
     let mut picked = None;
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Middle,
-        egui::Id::new("ref_planes_3d"),
-    ));
+    let painter = ctx
+        .layer_painter(egui::LayerId::new(
+            egui::Order::Middle,
+            egui::Id::new("ref_planes_3d"),
+        ))
+        .with_clip_rect(rect);
     let s = 18.0_f32;
     let specs = [
         (
@@ -824,11 +824,69 @@ fn point_in_quad(p: Pos2, q: [Pos2; 4]) -> bool {
     pos == 4 || neg == 4
 }
 
+fn plane_to_world(p: [f64; 2], plane: SketchPlane) -> glam::Vec3 {
+    match plane {
+        SketchPlane::Xy => glam::Vec3::new(p[0] as f32, p[1] as f32, 0.0),
+        SketchPlane::Xz => glam::Vec3::new(p[0] as f32, 0.0, p[1] as f32),
+        SketchPlane::Yz => glam::Vec3::new(0.0, p[0] as f32, p[1] as f32),
+    }
+}
+
+fn screen_to_plane(
+    camera: &OrbitCamera,
+    rect: Rect,
+    plane: SketchPlane,
+    cursor: Pos2,
+) -> Option<[f64; 2]> {
+    let w = rect.width().max(1.0);
+    let h = rect.height().max(1.0);
+    let nx = ((cursor.x - rect.left()) / w) * 2.0 - 1.0;
+    let ny = 1.0 - ((cursor.y - rect.top()) / h) * 2.0;
+    let inv_vp = camera.view_proj(w / h).inverse();
+    let near_h = inv_vp * glam::Vec4::new(nx, ny, 0.0, 1.0);
+    let far_h = inv_vp * glam::Vec4::new(nx, ny, 1.0, 1.0);
+    if near_h.w.abs() < 1e-6 || far_h.w.abs() < 1e-6 {
+        return None;
+    }
+    let near = near_h.truncate() / near_h.w;
+    let far = far_h.truncate() / far_h.w;
+    let dir = far - near;
+    let t = match plane {
+        SketchPlane::Xy => {
+            if dir.z.abs() < 1e-6 {
+                return None;
+            }
+            -near.z / dir.z
+        }
+        SketchPlane::Xz => {
+            if dir.y.abs() < 1e-6 {
+                return None;
+            }
+            -near.y / dir.y
+        }
+        SketchPlane::Yz => {
+            if dir.x.abs() < 1e-6 {
+                return None;
+            }
+            -near.x / dir.x
+        }
+    };
+    if t < 0.0 {
+        return None;
+    }
+    let hit = near + dir * t;
+    Some(match plane {
+        SketchPlane::Xy => [hit.x as f64, hit.y as f64],
+        SketchPlane::Xz => [hit.x as f64, hit.z as f64],
+        SketchPlane::Yz => [hit.y as f64, hit.z as f64],
+    })
+}
+
 pub fn draw_sketch_hud_and_canvas(
     ctx: &egui::Context,
     rect: Rect,
     sketch: &mut SketchState,
-    _camera: &mut OrbitCamera,
+    camera: &mut OrbitCamera,
     tokens: ThemeTokens,
 ) -> bool {
     if sketch.awaiting_plane {
@@ -836,28 +894,30 @@ pub fn draw_sketch_hud_and_canvas(
     }
     let finish_sketch = false;
 
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Middle,
-        egui::Id::new("sketch_2d_canvas"),
-    ));
+    let painter = ctx
+        .layer_painter(egui::LayerId::new(
+            egui::Order::Middle,
+            egui::Id::new("sketch_2d_canvas"),
+        ))
+        .with_clip_rect(rect);
     let origin = rect.center();
-    let scale = sketch.px_per_mm;
+    let plane = sketch.plane;
 
     let to_screen = |p: [f64; 2]| -> Pos2 {
-        Pos2::new(
-            origin.x + (p[0] as f32) * scale,
-            origin.y - (p[1] as f32) * scale,
-        )
+        camera
+            .project_world(plane_to_world(p, plane), rect)
+            .unwrap_or(origin)
     };
-    let to_sketch = |pos: Pos2| -> [f64; 2] {
-        [
-            ((pos.x - origin.x) / scale) as f64,
-            ((origin.y - pos.y) / scale) as f64,
-        ]
-    };
+    let to_sketch =
+        |pos: Pos2| -> [f64; 2] { screen_to_plane(camera, rect, plane, pos).unwrap_or([0.0, 0.0]) };
 
     // Origin marker
-    painter.circle_stroke(origin, 5.0_f32, Stroke::new(1.5_f32, tokens.accent_bright));
+    let origin_screen = to_screen([0.0, 0.0]);
+    painter.circle_stroke(
+        origin_screen,
+        5.0_f32,
+        Stroke::new(1.5_f32, tokens.accent_bright),
+    );
 
     // Handle clicks in canvas
     if let Some(pointer) = ctx.pointer_hover_pos() {
@@ -880,30 +940,36 @@ pub fn draw_sketch_hud_and_canvas(
                         painter.line_segment([s0, snap_pos], prev_stroke);
                     }
                     SketchTool::Rectangle => {
-                        let min_x = s0.x.min(snap_pos.x);
-                        let max_x = s0.x.max(snap_pos.x);
-                        let min_y = s0.y.min(snap_pos.y);
-                        let max_y = s0.y.max(snap_pos.y);
-                        painter.rect_stroke(
-                            Rect::from_min_max(Pos2::new(min_x, min_y), Pos2::new(max_x, max_y)),
-                            0.0,
-                            prev_stroke,
-                            egui::StrokeKind::Middle,
-                        );
+                        let p1 = snapped;
+                        let corners = [
+                            to_screen(p0),
+                            to_screen([p1[0], p0[1]]),
+                            to_screen(p1),
+                            to_screen([p0[0], p1[1]]),
+                            to_screen(p0),
+                        ];
+                        painter.add(egui::Shape::line(corners.to_vec(), prev_stroke));
                     }
                     SketchTool::Circle | SketchTool::Arc | SketchTool::Polygon => {
                         let r_mm = (snapped[0] - p0[0]).hypot(snapped[1] - p0[1]).max(0.5);
-                        painter.circle_stroke(s0, (r_mm as f32) * scale, prev_stroke);
+                        let pts: Vec<Pos2> = (0..=32)
+                            .map(|i| {
+                                let a = (i as f64 / 32.0) * std::f64::consts::TAU;
+                                to_screen([p0[0] + r_mm * a.cos(), p0[1] + r_mm * a.sin()])
+                            })
+                            .collect();
+                        painter.add(egui::Shape::line(pts, prev_stroke));
                     }
                     SketchTool::Ellipse => {
-                        let rx = ((snapped[0] - p0[0]).abs().max(2.0) as f32) * scale;
-                        let ry = ((snapped[1] - p0[1]).abs().max(1.0) as f32) * scale;
-                        painter.rect_stroke(
-                            Rect::from_center_size(s0, egui::vec2(rx * 2.0, ry * 2.0)),
-                            0.0,
-                            prev_stroke,
-                            egui::StrokeKind::Middle,
-                        );
+                        let rx = (snapped[0] - p0[0]).abs().max(2.0);
+                        let ry = (snapped[1] - p0[1]).abs().max(1.0);
+                        let pts: Vec<Pos2> = (0..=24)
+                            .map(|i| {
+                                let a = (i as f64 / 24.0) * std::f64::consts::TAU;
+                                to_screen([p0[0] + rx * a.cos(), p0[1] + ry * a.sin()])
+                            })
+                            .collect();
+                        painter.add(egui::Shape::line(pts, prev_stroke));
                     }
                     SketchTool::Select => {}
                 }
@@ -1136,7 +1202,13 @@ pub fn draw_sketch_hud_and_canvas(
                 has_dim,
             } => {
                 let pc = to_screen(*center);
-                painter.circle_stroke(pc, (*radius as f32) * scale, stroke);
+                let pts: Vec<Pos2> = (0..=32)
+                    .map(|i| {
+                        let a = (i as f64 / 32.0) * std::f64::consts::TAU;
+                        to_screen([center[0] + radius * a.cos(), center[1] + radius * a.sin()])
+                    })
+                    .collect();
+                painter.add(egui::Shape::line(pts, stroke));
                 painter.circle_filled(pc, 3.0_f32, color);
                 let label = if *has_dim {
                     format!("R{radius:.1}")
