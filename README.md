@@ -1,61 +1,51 @@
-# ZeroCubeCAD (`zero-cube-cad`)
+# ZeroCube CAD
 
-[![CI (App)](https://github.com/zero-manifold/zero-cube-cad/actions/workflows/ci.yml/badge.svg)](https://github.com/zero-manifold/zero-cube-cad/actions/workflows/ci.yml)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+**Modelador CAD 3D paramétrico multiplataforma en Rust.**
 
-Aplicación CAD paramétrica 3D de escritorio escrita en **Rust** (`eframe` + `wgpu`), desacoplada del motor geométrico [`zero-cube-core`](https://github.com/zero-manifold/zero-cube-core) mediante comunicación Sidecar IPC.
-
-> **Estado actual:** Fase temprana de desarrollo (`0.1.x`). Ya cuenta con el corte vertical completo en Linux y Windows, renderizado B-Rep en `wgpu` y la base de interfaz paramétrica.
+[Releases](https://github.com/zero-manifold/zero-cube-cad/releases) • [Compilación](docs/BUILDING.md) • [Contribuir](CONTRIBUTING.md) • [Guía para Agentes](AGENTS.md) • [Issues](https://github.com/zero-manifold/zero-cube-cad/issues)
 
 ---
 
-## Lo que funciona hoy
+## Qué es ZeroCube CAD
 
-- **Motor desacoplado (`SidecarBackend`):** ejecuta `zc-server` como proceso independiente (`stdin/stdout` JSON, `< 0.2 ms` de latencia local), evitando recompilar el núcleo geométrico al iterar la UI.
-- **Primitivas paramétricas en vivo:** `Box`, `Cylinder`, `Sphere` y `Cone` (completo o truncado) editables desde el Ribbon, `Properties`, `Ctrl+K` o el *Pie Menu*.
-- **Workspace de Boceto 2D (`Croquis`):** selección de plano (`XY`/`XZ`/`YZ`) con alineación de cámara, herramientas `Line`, `Rect`, `Circle`, `Arc` con *snaps*, colores semánticos/glifos (`H`, `V`, `R`, `D`) y cotas editables en vivo (`.` / `,`).
-- **Gizmos 3D, HUD numérico y *Ghost Preview* (`Extrude` / `Revolve`):** manipulación directa en viewport con escalera de pasos (`Alt`/`Ctrl` libre), entrada numérica directa, previsualización translúcida (`New Solid` / `Join` / `Cut`) y Property Panel contextual con autocierre al eliminar entidad.
-- **Viewport 3D (`wgpu`):** sombreado de caras B-Rep, aristas nítidas, grilla de origen, tríada XYZ dinámica y cámara orbital fluida (`órbita`, `paneo`, `zoom`).
-- **ViewCube 3D interactivo:** cubo de orientación en tiempo real con clic directo a `TOP`, `FRT`, `RGT`, `BCK`, `LFT` e `ISO`.
-- **Interfaz industrial (`Slate Dark` / `Light`) y Perfiles (`LayoutPreset`):** barra de menús clásica (`File`, `Edit`, `View`, `Insert`, `Tools`, `Window`, `Help`), ventana de **Preferencias (`Ctrl+,`)** para cambiar entre disposiciones (`In3D`, `SW3D`, `F3D`, `OS3D`, `NX3D`, `B3D`), pestañas de Workspace (`Agentic`, `Croquis`, `Operaciones`, `Superficies`, `Chapa`, `Estructuras`, `Mesh`, `AM (3D Print)`, `CAM`, `Electrical`, `Drawing`, `Render`), barra lateral de herramientas en viewport (**`T`**) y panel `Properties` (**`N`**).
-- **Productividad:**
-  - **`Ctrl+K`:** *Command Palette* para buscar y ejecutar comandos por teclado.
-  - **`Q` o clic derecho en viewport:** *Radial Pie Menu* contextual bajo el cursor.
-  - **`Ctrl+Z` / `Ctrl+Y`:** historial *Undo / Redo* en memoria.
-  - **`Ctrl+S` / `Ctrl+O`:** guardado y carga de proyectos `.zcc` (contenedor ZIP con JSON + metadata).
-  - **`F12`:** *Zen Mode* para despejar paneles laterales.
+ZeroCube CAD es una aplicación de diseño mecánico e ingeniería 3D construida en Rust sobre GPU (`wgpu`). Combina un flujo paramétrico clásico —croquis 2D con restricciones, árbol de operaciones y sólidos B-Rep exactos— con un espacio de trabajo asistido por agentes para acelerar el diseño y la validación.
+
+* **Del croquis 2D al sólido 3D:** Dibuja sobre planos de referencia (`Alzado`, `Planta`, `Vista lateral`) con proyección 3D, restricciones geométricas y operaciones de extrusión, revolución, chaflán, filete y vaciado.
+* **Espacios de trabajo unificados:** Flujo organizado por pestañas para **Diseño**, **Ensamble**, **Dibujo**, **Render**, **Simulación**, **Animación** y **Fabricación**.
+* **Asistencia Agentic integrada:** Panel transversal para dar instrucciones en lenguaje natural, inspeccionar en vivo las herramientas que usa el agente y revisar la consola de llamadas al núcleo y MCP.
+* **Multiplataforma y Web:** Funciona de forma nativa en Windows y Linux, y cuenta con soporte experimental en navegador mediante WebAssembly (`wasm32` / WebGPU).
+* **Exportación industrial:** Genera archivos STEP, STL y 3MF listos para manufactura e impresión 3D.
 
 ---
 
-## Estructura del proyecto
+## Instalación y descargas
 
-```text
-zero-cube-cad/
-├── CORE_LOCK.toml        # Versión y checksum del binario de zero-cube-core
-├── docs/BUILDING.md      # Guía de compilación y pruebas (Linux / Windows)
-└── src/
-    ├── backend.rs        # trait CoreBackend + cliente Sidecar IPC
-    ├── camera.rs         # Cámara orbital Z-up y proyección de ejes
-    ├── commands.rs       # Catálogo de comandos y Command Palette (Ctrl+K)
-    ├── feature_op.rs     # Gizmos 3D, HUD flotante, Property Panel y ghost preview
-    ├── icons.rs          # Iconos vectoriales isométricos y ViewCube 3D
-    ├── protocol.rs       # Contrato de mensajes compartido con zc-protocol
-    ├── theme.rs          # Tokens de tema Slate Dark / Light
-    ├── ui.rs             # Ribbon, Model Browser, Properties, Pie Menu, Timeline
-    ├── viewport.rs       # Pipeline wgpu (mallas, aristas, grilla)
-    └── main.rs           # Loop principal y manejo de entrada
+* **Binarios precompilados:** Descarga la versión más reciente o las compilaciones diarias (*nightly*) desde [Releases](https://github.com/zero-manifold/zero-cube-cad/releases).
+
+---
+
+## Inicio rápido desde código fuente
+
+Asegúrate de tener instalado **Rust** y el servidor de [ZeroCube Core](https://github.com/zero-manifold/zero-cube-core):
+
+```bash
+git clone https://github.com/zero-manifold/zero-cube-cad.git
+cd zero-cube-cad
+cargo run --release
 ```
 
+Para instrucciones detalladas de compilación en Windows, Linux o Web (`wasm32`), consulta la [guía de compilación](docs/BUILDING.md).
+
 ---
 
-## Primeros pasos y descargas
+## Contribuir y reportar problemas
 
-- **Builds diarios (*Pre-release*):** disponibles en la pestaña [**Releases**](https://github.com/zero-manifold/zero-cube-cad/releases) (paquete portátil para Windows con `zc-server.exe` incluido y binario Linux).
-- **Compilar y probar en local:** consulta [**docs/BUILDING.md**](docs/BUILDING.md).
-- **Cómo contribuir (humanos y agentes):** consulta [**CONTRIBUTING.md**](CONTRIBUTING.md) y [**AGENTS.md**](AGENTS.md).
+¿Quieres colaborar con código, interfaz o pruebas? Revisa [CONTRIBUTING.md](CONTRIBUTING.md) para conocer el flujo de ramas y Pull Requests.
+
+Para reportar un fallo, abre un issue en [GitHub Issues](https://github.com/zero-manifold/zero-cube-cad/issues) indicando tu sistema operativo, GPU/driver gráfico, versión de ZeroCube CAD y capturas si es visual.
 
 ---
 
 ## Licencia
 
-Distribuido bajo **GNU General Public License v3.0** ([`LICENSE`](LICENSE)).
+Consulta el archivo [LICENSE](LICENSE) de este repositorio para conocer los términos de licencia.
