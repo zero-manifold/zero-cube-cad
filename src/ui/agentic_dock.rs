@@ -61,12 +61,64 @@ pub fn draw_agentic_dock(
                                 } else {
                                     state.agentic_prompt.trim().to_string()
                                 };
+                                let lower = cmd.to_lowercase();
                                 state.agentic_logs.push(format!("> prompt \"{cmd}\""));
-                                state
-                                    .agentic_logs
-                                    .push("< dispatched via zc-mcp (0.14 ms)".to_string());
+                                if lower.contains("hole") || lower.contains("barreno") {
+                                    state.agentic_active_tool = 1;
+                                    actions.drill_hole = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call drill_hole".to_string());
+                                } else if lower.contains("measure") || lower.contains("masa") {
+                                    state.agentic_active_tool = 3;
+                                    actions.measure_solid = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call measure_solid".to_string());
+                                } else if lower.contains("draft") || lower.contains("desmoldeo") {
+                                    state.agentic_active_tool = 3;
+                                    actions.analyze_draft = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call analyze_draft".to_string());
+                                } else if lower.contains("dxf") {
+                                    state.agentic_active_tool = 4;
+                                    actions.export_dxf = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call export_dxf".to_string());
+                                } else if lower.contains("gcode") || lower.contains("cnc") {
+                                    state.agentic_active_tool = 4;
+                                    actions.generate_gcode = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call generate_gcode".to_string());
+                                } else if lower.contains("chapa") || lower.contains("unfold") {
+                                    state.agentic_active_tool = 1;
+                                    actions.sheet_unfold = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call sheet_unfold".to_string());
+                                } else if lower.contains("frame") || lower.contains("tube") {
+                                    state.agentic_active_tool = 1;
+                                    actions.build_frame = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call build_frame".to_string());
+                                } else if lower.contains("step") {
+                                    state.agentic_active_tool = 4;
+                                    actions.export_step = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call export_step".to_string());
+                                } else {
+                                    state.agentic_active_tool = 3;
+                                    actions.check_printability = true;
+                                    state
+                                        .agentic_logs
+                                        .push("< tools/call check_printability".to_string());
+                                }
                                 state.agentic_prompt.clear();
-                                actions.check_printability = true;
                             }
                         });
                     });

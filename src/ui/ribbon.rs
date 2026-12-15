@@ -239,6 +239,42 @@ pub(super) fn draw_ribbon_bar(
                                             },
                                         );
                                     }
+                                    WorkspaceKind::SheetMetal => {
+                                        ribbon_group(ui, "Chapa Metálica", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                if ui.button("Base Flange + Unfold").clicked() {
+                                                    actions.sheet_unfold = true;
+                                                }
+                                                if ui.small_button("DXF Out").clicked() {
+                                                    actions.export_dxf = true;
+                                                }
+                                            });
+                                        });
+                                    }
+                                    WorkspaceKind::StructuresWeld => {
+                                        ribbon_group(ui, "Estructuras & Perfiles", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                if ui.button("Square Tube").clicked() {
+                                                    actions.build_frame = true;
+                                                }
+                                                if ui.small_button("Measure").clicked() {
+                                                    actions.measure_solid = true;
+                                                }
+                                            });
+                                        });
+                                    }
+                                    WorkspaceKind::Cam => {
+                                        ribbon_group(ui, "Fabricación CAM / CNC", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                if ui.button("Contour G-Code").clicked() {
+                                                    actions.generate_gcode = true;
+                                                }
+                                                if ui.small_button("DFM Check").clicked() {
+                                                    actions.check_printability = true;
+                                                }
+                                            });
+                                        });
+                                    }
                                     WorkspaceKind::Animation => {
                                         ribbon_group(ui, "Animación & Movimiento", tokens, |ui| {
                                             ui.horizontal(|ui| {

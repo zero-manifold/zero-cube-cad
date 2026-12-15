@@ -373,6 +373,7 @@ impl Default for UiState {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
 pub struct UiActions {
     pub rebuild_active: bool,
     pub theme_changed: bool,
@@ -400,4 +401,11 @@ pub struct UiActions {
     pub run_ssi: bool,
     pub finish_sketch: bool,
     pub assembly_insert: bool,
+    pub drill_hole: bool,
+    pub measure_solid: bool,
+    pub sheet_unfold: bool,
+    pub build_frame: bool,
+    pub analyze_draft: bool,
+    pub generate_gcode: bool,
+    pub export_dxf: bool,
 }

@@ -216,6 +216,45 @@ pub enum Command {
         vec_b: [f64; 2],
         count: usize,
     },
+    MeasureSolid {
+        density_g_cm3: f64,
+    },
+    DrillHole {
+        diameter: f64,
+        depth: f64,
+        center_xy: [f64; 2],
+        head_dia: Option<f64>,
+        head_depth: Option<f64>,
+    },
+    SheetUnfold {
+        leg_a: f64,
+        leg_b: f64,
+        thickness: f64,
+        inner_radius: f64,
+        bend_angle_deg: f64,
+        k_factor: f64,
+    },
+    BuildFrame {
+        section_kind: String,
+        size: f64,
+        wall: f64,
+        length_mm: f64,
+    },
+    AnalyzeDraft {
+        min_draft_deg: f64,
+    },
+    GenerateGcode {
+        profile_points: Vec<[f64; 2]>,
+        total_depth: f64,
+        step_down: f64,
+        feed_mm_min: f64,
+    },
+    ExportDxf {
+        width: f64,
+        height: f64,
+        depth: f64,
+        view: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -286,6 +325,27 @@ pub enum CorePayload {
     },
     SketchSegments {
         segments: Vec<[f64; 4]>,
+    },
+    MassProps {
+        volume_mm3: f64,
+        surface_area_mm2: f64,
+        mass_g: f64,
+        centroid_mm: [f64; 3],
+    },
+    SheetUnfold {
+        bend_allowance_mm: f64,
+        bend_deduction_mm: f64,
+        flat_length_mm: f64,
+        mesh: Box<MeshData>,
+    },
+    DraftReport {
+        positive_tris: usize,
+        marginal_tris: usize,
+        undercut_tris: usize,
+    },
+    TextOutput {
+        format: String,
+        content: String,
     },
 }
 
