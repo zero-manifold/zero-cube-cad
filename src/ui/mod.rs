@@ -1,5 +1,6 @@
 //! Parametric CAD UI chrome for `zero-cube-cad` (`F11-F20`).
 
+mod agentic_dock;
 mod browser;
 mod overlays;
 mod properties;
@@ -7,13 +8,15 @@ mod ribbon;
 mod ribbon_export;
 mod ribbon_model3d;
 mod ribbon_sketch;
+mod top_chrome;
 
-pub use browser::{draw_agentic_dock, draw_model_browser};
+pub use agentic_dock::draw_agentic_dock;
+pub use browser::draw_model_browser;
 pub use overlays::{
     draw_bottom_timeline, draw_radial_pie_menu, draw_t_toolbar, draw_viewport_overlays,
 };
 pub use properties::draw_properties_panel;
-pub use ribbon::draw_top_chrome;
+pub use top_chrome::draw_top_chrome;
 
 use serde::{Deserialize, Serialize};
 
