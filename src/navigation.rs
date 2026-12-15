@@ -9,46 +9,46 @@ use crate::camera::OrbitCamera;
 pub enum NavigationScheme {
     #[default]
     Cad,
-    Blender,
-    SolidWorks,
-    SiemensNx,
+    B3d,
+    Sw3d,
+    Nx3d,
     Gesture,
     Touchpad,
-    OpenInventor,
+    Classic3d,
 }
 
 impl NavigationScheme {
     pub const ALL: [Self; 7] = [
         Self::Cad,
-        Self::Blender,
-        Self::SolidWorks,
-        Self::SiemensNx,
+        Self::B3d,
+        Self::Sw3d,
+        Self::Nx3d,
         Self::Gesture,
         Self::Touchpad,
-        Self::OpenInventor,
+        Self::Classic3d,
     ];
 
     pub fn short_name(self) -> &'static str {
         match self {
             Self::Cad => "CAD",
-            Self::Blender => "Blender",
-            Self::SolidWorks => "SolidWorks",
-            Self::SiemensNx => "Siemens NX",
+            Self::B3d => "B3D",
+            Self::Sw3d => "SW3D",
+            Self::Nx3d => "NX3D",
             Self::Gesture => "Gesture",
             Self::Touchpad => "Touchpad",
-            Self::OpenInventor => "OpenInventor",
+            Self::Classic3d => "Classic 3D",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Cad => "CAD (MMB+RMB Orbit / MMB Pan)",
-            Self::Blender => "Blender (MMB Orbit / Shift+MMB Pan / Ctrl+MMB Zoom)",
-            Self::SolidWorks => "SolidWorks (MMB Orbit / Ctrl+MMB Pan / Shift+MMB Zoom)",
-            Self::SiemensNx => "Siemens NX (MMB Orbit / MMB+RMB Pan / LMB+MMB Zoom)",
+            Self::B3d => "B3D (MMB Orbit / Shift+MMB Pan / Ctrl+MMB Zoom)",
+            Self::Sw3d => "SW3D (MMB Orbit / Ctrl+MMB Pan / Shift+MMB Zoom)",
+            Self::Nx3d => "NX3D (MMB Orbit / MMB+RMB Pan / LMB+MMB Zoom)",
             Self::Gesture => "Gesture (LMB Orbit / RMB Pan)",
             Self::Touchpad => "Touchpad (Shift+LMB Orbit / Alt+LMB Pan)",
-            Self::OpenInventor => "OpenInventor (LMB Orbit / MMB Pan)",
+            Self::Classic3d => "Classic 3D (LMB Orbit / MMB Pan)",
         }
     }
 }
@@ -150,7 +150,7 @@ pub fn apply_viewport_navigation(
                     pan = true;
                 }
             }
-            NavigationScheme::Blender => {
+            NavigationScheme::B3d => {
                 if mmb {
                     if mods.shift {
                         pan = true;
@@ -161,7 +161,7 @@ pub fn apply_viewport_navigation(
                     }
                 }
             }
-            NavigationScheme::SolidWorks => {
+            NavigationScheme::Sw3d => {
                 if mmb {
                     if mods.ctrl {
                         pan = true;
@@ -172,7 +172,7 @@ pub fn apply_viewport_navigation(
                     }
                 }
             }
-            NavigationScheme::SiemensNx => {
+            NavigationScheme::Nx3d => {
                 if mmb && rmb {
                     pan = true;
                 } else if mmb && lmb {
@@ -197,7 +197,7 @@ pub fn apply_viewport_navigation(
                     drag_zoom = true;
                 }
             }
-            NavigationScheme::OpenInventor => {
+            NavigationScheme::Classic3d => {
                 if lmb && !mods.ctrl {
                     orbit = true;
                 } else if mmb || (lmb && mods.ctrl) {

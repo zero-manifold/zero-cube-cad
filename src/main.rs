@@ -17,11 +17,13 @@ mod feature_op;
 mod feature_panel;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod icon_styles;
 mod icons;
 mod ipc_dispatch;
 mod navigation;
 mod picking;
 mod preferences;
+mod presets;
 mod protocol;
 mod sketch_canvas;
 mod sketch_ops_ui;
@@ -30,6 +32,7 @@ mod sketch_ui;
 mod theme;
 mod timeline;
 mod ui;
+mod viewcube;
 mod viewport;
 mod viewport_callback;
 
