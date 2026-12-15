@@ -119,6 +119,7 @@ impl eframe::App for ZeroCubeApp {
                 &mut self.feature_op,
                 tokens,
                 self.ui_state.layout_preset.op_panel_side(),
+                self.ui_state.layout_preset.uses_unified_solid_ops(),
             ) {
                 FeaturePanelAction::Confirm => {
                     if let Some(op) = &self.feature_op.active {
@@ -257,17 +258,35 @@ impl eframe::App for ZeroCubeApp {
         } else if let Some(err) = ipc_out.last_error {
             self.last_error = Some(err);
         }
-        if actions.open_extrude {
+        if actions.open_extrude || actions.open_extrude_cut {
             let id = self.ui_state.active_entity_id.unwrap_or(1);
             self.ui_state.active_entity_id = Some(id);
             let name = self.ui_state.primitive.node_name();
-            self.feature_op.open_extrude(id, name, &self.sketch);
+            if actions.open_extrude_cut {
+                self.feature_op.open_extrude_with_mode(
+                    id,
+                    name,
+                    &self.sketch,
+                    crate::feature_op::BooleanMode::Cut,
+                );
+            } else {
+                self.feature_op.open_extrude(id, name, &self.sketch);
+            }
         }
-        if actions.open_revolve {
+        if actions.open_revolve || actions.open_revolve_cut {
             let id = self.ui_state.active_entity_id.unwrap_or(1);
             self.ui_state.active_entity_id = Some(id);
             let name = self.ui_state.primitive.node_name();
-            self.feature_op.open_revolve(id, name, &self.sketch);
+            if actions.open_revolve_cut {
+                self.feature_op.open_revolve_with_mode(
+                    id,
+                    name,
+                    &self.sketch,
+                    crate::feature_op::BooleanMode::Cut,
+                );
+            } else {
+                self.feature_op.open_revolve(id, name, &self.sketch);
+            }
         }
         if actions.delete_entity {
             self.ui_state.active_entity_id = None;

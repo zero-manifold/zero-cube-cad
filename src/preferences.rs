@@ -3,6 +3,7 @@
 use eframe::egui::{self, Color32, RichText, Stroke};
 use serde::{Deserialize, Serialize};
 
+use crate::icons::IconStyle;
 use crate::navigation::{NavigationScheme, UnitSystem};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{UiActions, UiState};
@@ -71,6 +72,72 @@ impl LayoutPreset {
             Self::F3d | Self::B3d => OpPanelSide::Right,
             Self::In3D | Self::Sw3d | Self::Os3d | Self::Nx3d => OpPanelSide::Left,
         }
+    }
+
+    /// Unified solid operations (`F3D`, `OS3D`) group New/Join/Cut in one button;
+    /// separated layouts (`In3D`, `SW3D`, `NX3D`, `B3D`) expose independent Additive and Cut buttons.
+    pub fn uses_unified_solid_ops(self) -> bool {
+        matches!(self, Self::F3d | Self::Os3d)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ThemePreset {
+    #[default]
+    ZeroCube,
+    In3D,
+    Sw3d,
+    F3d,
+    Os3d,
+    Nx3d,
+    B3d,
+    Custom,
+}
+
+impl ThemePreset {
+    pub const PRESETS: [Self; 7] = [
+        Self::ZeroCube,
+        Self::In3D,
+        Self::Sw3d,
+        Self::F3d,
+        Self::Os3d,
+        Self::Nx3d,
+        Self::B3d,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::ZeroCube => "ZeroCube",
+            Self::In3D => "In3D",
+            Self::Sw3d => "SW3D",
+            Self::F3d => "F3D",
+            Self::Os3d => "OS3D",
+            Self::Nx3d => "NX3D",
+            Self::B3d => "B3D",
+            Self::Custom => "Personalizado",
+        }
+    }
+
+    pub fn components(self) -> Option<(ThemeMode, LayoutPreset, IconStyle)> {
+        match self {
+            Self::ZeroCube => Some((ThemeMode::Dark, LayoutPreset::In3D, IconStyle::ZeroCube)),
+            Self::In3D => Some((ThemeMode::Light, LayoutPreset::In3D, IconStyle::In3d)),
+            Self::Sw3d => Some((ThemeMode::Light, LayoutPreset::Sw3d, IconStyle::Sw3d)),
+            Self::F3d => Some((ThemeMode::Light, LayoutPreset::F3d, IconStyle::F3d)),
+            Self::Os3d => Some((ThemeMode::Light, LayoutPreset::Os3d, IconStyle::Os3d)),
+            Self::Nx3d => Some((ThemeMode::Midnight, LayoutPreset::Nx3d, IconStyle::Nx3d)),
+            Self::B3d => Some((ThemeMode::Dark, LayoutPreset::B3d, IconStyle::B3d)),
+            Self::Custom => None,
+        }
+    }
+
+    pub fn detect(theme: ThemeMode, layout: LayoutPreset, icons: IconStyle) -> Self {
+        for preset in Self::PRESETS {
+            if preset.components() == Some((theme, layout, icons)) {
+                return preset;
+            }
+        }
+        Self::Custom
     }
 }
 
@@ -203,18 +270,102 @@ pub fn draw_preferences_window(
                     PreferencesTab::Appearance => {
                         ui.heading("Apariencia e Interfaz");
                         ui.separator();
+
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("Tema:");
+                            ui.label(RichText::new("Tema (Maestro):").strong());
+                            for preset in ThemePreset::PRESETS {
+                                if ui
+                                    .selectable_label(state.theme_preset == preset, preset.label())
+                                    .clicked()
+                                {
+                                    state.theme_preset = preset;
+                                    if let Some((mode, layout, icons)) = preset.components() {
+                                        state.theme_mode = mode;
+                                        state.layout_preset = layout;
+                                        state.icon_style = icons;
+                                        if layout == LayoutPreset::B3d {
+                                            state.show_t_toolbar = true;
+                                        }
+                                        actions.theme_changed = true;
+                                    }
+                                }
+                            }
+                            if state.theme_preset == ThemePreset::Custom {
+                                ui.label(
+                                    RichText::new("(Personalizado)")
+                                        .small()
+                                        .color(tokens.accent_bright),
+                                );
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.separator();
+
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Color:");
                             for mode in ThemeMode::ALL {
                                 if ui
                                     .selectable_label(state.theme_mode == mode, mode.label())
                                     .clicked()
                                 {
                                     state.theme_mode = mode;
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
                                     actions.theme_changed = true;
                                 }
                             }
                         });
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Iconos:");
+                            for icon_style in IconStyle::ALL {
+                                if ui
+                                    .selectable_label(
+                                        state.icon_style == icon_style,
+                                        icon_style.code(),
+                                    )
+                                    .on_hover_text(icon_style.label())
+                                    .clicked()
+                                {
+                                    state.icon_style = icon_style;
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
+                                }
+                            }
+                        });
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Layout:");
+                            for preset in LayoutPreset::ALL {
+                                if ui
+                                    .selectable_label(state.layout_preset == preset, preset.code())
+                                    .on_hover_text(preset.label())
+                                    .clicked()
+                                {
+                                    state.layout_preset = preset;
+                                    if preset == LayoutPreset::B3d {
+                                        state.show_t_toolbar = true;
+                                    }
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
+                                }
+                            }
+                        });
+                        let op_mode_hint = if state.layout_preset.uses_unified_solid_ops() {
+                            "Operaciones de sólido: Unificadas (Crear / Unir / Cortar en 1 botón)"
+                        } else {
+                            "Operaciones de sólido: Separadas (Aditivo + Corte independientes)"
+                        };
+                        ui.label(RichText::new(op_mode_hint).small().color(tokens.text_dim));
                         ui.add_space(6.0);
                         ui.checkbox(
                             &mut state.accent_follows_tab,
@@ -271,6 +422,11 @@ pub fn draw_preferences_window(
                                     if preset == LayoutPreset::B3d {
                                         state.show_t_toolbar = true;
                                     }
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
                                 }
                                 ui.label(
                                     RichText::new(preset.summary())

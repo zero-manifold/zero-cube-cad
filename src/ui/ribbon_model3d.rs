@@ -5,7 +5,7 @@ use eframe::egui::{self, RichText};
 use crate::icons::ToolIconKind;
 use crate::theme::ThemeTokens;
 
-use super::ribbon::{icon_ribbon_btn, ribbon_group};
+use super::ribbon::{icon_ribbon_btn_styled, ribbon_group};
 use super::{PrimitiveKind, UiActions, UiState, WorkspaceKind};
 
 pub(super) fn draw_model3d_ribbon(
@@ -16,27 +16,42 @@ pub(super) fn draw_model3d_ribbon(
 ) {
     // Group: Sketch
     ribbon_group(ui, "Sketch", tokens, |ui| {
-        if icon_ribbon_btn(
+        if icon_ribbon_btn_styled(
             ui,
             "2D Sketch",
             ToolIconKind::Sketch2D,
             state.workspace == WorkspaceKind::Sketch,
             tokens,
+            state.icon_style,
         ) {
             state.workspace = WorkspaceKind::Sketch;
         }
     });
 
     // Group: Create
+    let unified_ops = state.layout_preset.uses_unified_solid_ops();
     ribbon_group(ui, "Create", tokens, |ui| {
-        if icon_ribbon_btn(
+        if icon_ribbon_btn_styled(
             ui,
             "Extrude",
             ToolIconKind::Extrude,
             state.feature_op_open,
             tokens,
+            state.icon_style,
         ) {
             actions.open_extrude = true;
+        }
+        if !unified_ops
+            && icon_ribbon_btn_styled(
+                ui,
+                "Extrude Cut",
+                ToolIconKind::ExtrudeCut,
+                false,
+                tokens,
+                state.icon_style,
+            )
+        {
+            actions.open_extrude_cut = true;
         }
         ui.vertical(|ui| {
             for kind in PrimitiveKind::ALL {
@@ -49,23 +64,60 @@ pub(super) fn draw_model3d_ribbon(
                 }
             }
         });
-        if icon_ribbon_btn(
+        if icon_ribbon_btn_styled(
             ui,
             "Revolve",
             ToolIconKind::Revolve,
             state.feature_op_open,
             tokens,
+            state.icon_style,
         ) {
             actions.open_revolve = true;
         }
+        if !unified_ops
+            && icon_ribbon_btn_styled(
+                ui,
+                "Revolve Cut",
+                ToolIconKind::RevolveCut,
+                false,
+                tokens,
+                state.icon_style,
+            )
+        {
+            actions.open_revolve_cut = true;
+        }
+        let _ = icon_ribbon_btn_styled(
+            ui,
+            "Sweep",
+            ToolIconKind::Sweep,
+            false,
+            tokens,
+            state.icon_style,
+        );
+        let _ = icon_ribbon_btn_styled(
+            ui,
+            "Loft",
+            ToolIconKind::Loft,
+            false,
+            tokens,
+            state.icon_style,
+        );
+        if icon_ribbon_btn_styled(
+            ui,
+            "Hole",
+            ToolIconKind::Hole,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.drill_hole = true;
+        }
         ui.vertical(|ui| {
-            let _ = ui.small_button("Sweep");
-            let _ = ui.small_button("Loft");
-            let _ = ui.small_button("Coil");
-        });
-        ui.vertical(|ui| {
-            if ui.small_button("Hole").clicked() {
-                actions.drill_hole = true;
+            if !unified_ops {
+                let _ = ui.small_button("Sweep Cut");
+                let _ = ui.small_button("Loft Cut");
+            } else {
+                let _ = ui.small_button("Coil");
             }
             let _ = ui.small_button("Slot");
             let _ = ui.small_button("Rib");
@@ -74,8 +126,45 @@ pub(super) fn draw_model3d_ribbon(
 
     // Group: Modify
     ribbon_group(ui, "Modify", tokens, |ui| {
-        if icon_ribbon_btn(ui, "Fillet", ToolIconKind::Fillet, false, tokens) {
+        if icon_ribbon_btn_styled(
+            ui,
+            "Fillet",
+            ToolIconKind::Fillet,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
             actions.apply_fillet = true;
+        }
+        if icon_ribbon_btn_styled(
+            ui,
+            "Chamfer",
+            ToolIconKind::Chamfer,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.apply_chamfer = true;
+        }
+        if icon_ribbon_btn_styled(
+            ui,
+            "Shell",
+            ToolIconKind::Shell,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.apply_shell = true;
+        }
+        if icon_ribbon_btn_styled(
+            ui,
+            "Pattern",
+            ToolIconKind::Pattern,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.apply_pattern = true;
         }
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
@@ -85,9 +174,6 @@ pub(super) fn draw_model3d_ribbon(
                         .speed(0.2)
                         .range(0.1..=50.0),
                 );
-                if ui.small_button("Chamfer").clicked() {
-                    actions.apply_chamfer = true;
-                }
             });
             ui.horizontal(|ui| {
                 ui.add(
@@ -104,18 +190,12 @@ pub(super) fn draw_model3d_ribbon(
                 );
             });
             ui.horizontal(|ui| {
-                if ui.small_button("Shell").clicked() {
-                    actions.apply_shell = true;
-                }
                 ui.add(
                     egui::DragValue::new(&mut state.shell_thickness)
                         .prefix("t:")
                         .speed(0.1)
                         .range(0.1..=20.0),
                 );
-                if ui.small_button("Pattern").clicked() {
-                    actions.apply_pattern = true;
-                }
                 ui.add(
                     egui::DragValue::new(&mut state.pattern_count)
                         .prefix("n:")
@@ -133,7 +213,14 @@ pub(super) fn draw_model3d_ribbon(
 
     // Group: Work Features
     ribbon_group(ui, "Work Features", tokens, |ui| {
-        let _ = icon_ribbon_btn(ui, "Plane", ToolIconKind::Plane, false, tokens);
+        let _ = icon_ribbon_btn_styled(
+            ui,
+            "Plane",
+            ToolIconKind::Plane,
+            false,
+            tokens,
+            state.icon_style,
+        );
         ui.vertical(|ui| {
             let _ = ui.small_button("Axis");
             let _ = ui.small_button("Point");
@@ -143,12 +230,13 @@ pub(super) fn draw_model3d_ribbon(
 
     // Group: Additive (AM)
     ribbon_group(ui, "Additive (AM)", tokens, |ui| {
-        let _ = icon_ribbon_btn(
+        let _ = icon_ribbon_btn_styled(
             ui,
             "Slice B-Rep",
             ToolIconKind::SliceAm,
             state.workspace == WorkspaceKind::Am,
             tokens,
+            state.icon_style,
         );
         ui.vertical(|ui| {
             let _ = ui.small_button("Gyroid Infill");
