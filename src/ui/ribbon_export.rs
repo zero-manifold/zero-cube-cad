@@ -26,6 +26,9 @@ pub(super) fn draw_export_check_group(
                 if ui.small_button("3MF Out").clicked() {
                     actions.export_3mf = true;
                 }
+                if ui.small_button("DXF Out").clicked() {
+                    actions.export_dxf = true;
+                }
             });
             ui.horizontal(|ui| {
                 if ui.small_button("Field Lattice").clicked() {
@@ -36,6 +39,12 @@ pub(super) fn draw_export_check_group(
                 }
                 if ui.small_button("DFM Check").clicked() {
                     actions.check_printability = true;
+                }
+                if ui.small_button("Measure").clicked() {
+                    actions.measure_solid = true;
+                }
+                if ui.small_button("Draft").clicked() {
+                    actions.analyze_draft = true;
                 }
                 if ui.small_button("Torus").clicked() {
                     actions.create_torus = true;

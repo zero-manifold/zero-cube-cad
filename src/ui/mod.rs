@@ -1,5 +1,6 @@
 //! Parametric CAD UI chrome for `zero-cube-cad` (`F11-F20`).
 
+mod agentic_dock;
 mod browser;
 mod overlays;
 mod properties;
@@ -7,13 +8,15 @@ mod ribbon;
 mod ribbon_export;
 mod ribbon_model3d;
 mod ribbon_sketch;
+mod top_chrome;
 
-pub use browser::{draw_agentic_dock, draw_model_browser};
+pub use agentic_dock::draw_agentic_dock;
+pub use browser::draw_model_browser;
 pub use overlays::{
     draw_bottom_timeline, draw_radial_pie_menu, draw_t_toolbar, draw_viewport_overlays,
 };
 pub use properties::draw_properties_panel;
-pub use ribbon::draw_top_chrome;
+pub use top_chrome::draw_top_chrome;
 
 use serde::{Deserialize, Serialize};
 
@@ -259,6 +262,8 @@ pub struct UiState {
     pub workspace: WorkspaceKind,
     pub material: MaterialKind,
     pub theme_mode: ThemeMode,
+    pub theme_preset: crate::preferences::ThemePreset,
+    pub icon_style: crate::icons::IconStyle,
     pub zen_mode: bool,
     pub show_properties: bool,
     pub tree_filter: String,
@@ -315,6 +320,8 @@ impl Default for UiState {
             workspace: WorkspaceKind::Model3D,
             material: MaterialKind::Aluminum6061,
             theme_mode: ThemeMode::Dark,
+            theme_preset: crate::preferences::ThemePreset::ZeroCube,
+            icon_style: crate::icons::IconStyle::ZeroCube,
             zen_mode: false,
             show_properties: false,
             tree_filter: String::new(),
@@ -370,6 +377,7 @@ impl Default for UiState {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
 pub struct UiActions {
     pub rebuild_active: bool,
     pub theme_changed: bool,
@@ -378,7 +386,9 @@ pub struct UiActions {
     pub save_requested: bool,
     pub load_requested: bool,
     pub open_extrude: bool,
+    pub open_extrude_cut: bool,
     pub open_revolve: bool,
+    pub open_revolve_cut: bool,
     pub delete_entity: bool,
     pub timeline_changed: bool,
     pub apply_chamfer: bool,
@@ -397,4 +407,11 @@ pub struct UiActions {
     pub run_ssi: bool,
     pub finish_sketch: bool,
     pub assembly_insert: bool,
+    pub drill_hole: bool,
+    pub measure_solid: bool,
+    pub sheet_unfold: bool,
+    pub build_frame: bool,
+    pub analyze_draft: bool,
+    pub generate_gcode: bool,
+    pub export_dxf: bool,
 }

@@ -1,78 +1,12 @@
-//! UI layout presets (`In3D`, `SW3D`, `F3D`, `OS3D`, `NX3D`, `B3D`) and Preferences window (`F57a`).
+//! Preferences window (`F57a`).
 
 use eframe::egui::{self, Color32, RichText, Stroke};
-use serde::{Deserialize, Serialize};
 
+use crate::icons::IconStyle;
 use crate::navigation::{NavigationScheme, UnitSystem};
+pub use crate::presets::{LayoutPreset, OpPanelSide, ThemePreset};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{UiActions, UiState};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OpPanelSide {
-    Left,
-    Right,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LayoutPreset {
-    In3D,
-    Sw3d,
-    F3d,
-    Os3d,
-    Nx3d,
-    B3d,
-}
-
-impl LayoutPreset {
-    pub const ALL: [Self; 6] = [
-        Self::In3D,
-        Self::Sw3d,
-        Self::F3d,
-        Self::Os3d,
-        Self::Nx3d,
-        Self::B3d,
-    ];
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::In3D => "In3D",
-            Self::Sw3d => "SW3D",
-            Self::F3d => "F3D",
-            Self::Os3d => "OS3D",
-            Self::Nx3d => "NX3D",
-            Self::B3d => "B3D",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::In3D => "In3D — Classic Ribbon",
-            Self::Sw3d => "SW3D — CommandManager",
-            Self::F3d => "F3D — Timeline Studio",
-            Self::Os3d => "OS3D — Web Compact",
-            Self::Nx3d => "NX3D — Resource Bar",
-            Self::B3d => "B3D — Viewport-First",
-        }
-    }
-
-    pub fn summary(self) -> &'static str {
-        match self {
-            Self::In3D => "Ribbon superior con pestañas arriba, Model Browser izquierdo y Properties flotante.",
-            Self::Sw3d => "Menú clásico + pestañas debajo del Ribbon + barra Heads-up centrada en viewport.",
-            Self::F3d => "Toolbar compacta, Properties ligero y Timeline paramétrico inferior destacado.",
-            Self::Os3d => "Toolbar única plana de 1 fila, árbol dividido y barra de herramientas derecha.",
-            Self::Nx3d => "Resource Bar vertical estrecha a la izquierda y filtros rápidos de selección.",
-            Self::B3d => "Sin Ribbon grueso: barra lateral T en viewport, panel N y Outliner a la derecha.",
-        }
-    }
-
-    pub fn op_panel_side(self) -> OpPanelSide {
-        match self {
-            Self::F3d | Self::B3d => OpPanelSide::Right,
-            Self::In3D | Self::Sw3d | Self::Os3d | Self::Nx3d => OpPanelSide::Left,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreferencesTab {
@@ -203,18 +137,102 @@ pub fn draw_preferences_window(
                     PreferencesTab::Appearance => {
                         ui.heading("Apariencia e Interfaz");
                         ui.separator();
+
                         ui.horizontal_wrapped(|ui| {
-                            ui.label("Tema:");
+                            ui.label(RichText::new("Tema (Maestro):").strong());
+                            for preset in ThemePreset::PRESETS {
+                                if ui
+                                    .selectable_label(state.theme_preset == preset, preset.label())
+                                    .clicked()
+                                {
+                                    state.theme_preset = preset;
+                                    if let Some((mode, layout, icons)) = preset.components() {
+                                        state.theme_mode = mode;
+                                        state.layout_preset = layout;
+                                        state.icon_style = icons;
+                                        if layout == LayoutPreset::B3d {
+                                            state.show_t_toolbar = true;
+                                        }
+                                        actions.theme_changed = true;
+                                    }
+                                }
+                            }
+                            if state.theme_preset == ThemePreset::Custom {
+                                ui.label(
+                                    RichText::new("(Personalizado)")
+                                        .small()
+                                        .color(tokens.accent_bright),
+                                );
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.separator();
+
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Color:");
                             for mode in ThemeMode::ALL {
                                 if ui
                                     .selectable_label(state.theme_mode == mode, mode.label())
                                     .clicked()
                                 {
                                     state.theme_mode = mode;
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
                                     actions.theme_changed = true;
                                 }
                             }
                         });
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Iconos:");
+                            for icon_style in IconStyle::ALL {
+                                if ui
+                                    .selectable_label(
+                                        state.icon_style == icon_style,
+                                        icon_style.code(),
+                                    )
+                                    .on_hover_text(icon_style.label())
+                                    .clicked()
+                                {
+                                    state.icon_style = icon_style;
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
+                                }
+                            }
+                        });
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Layout:");
+                            for preset in LayoutPreset::ALL {
+                                if ui
+                                    .selectable_label(state.layout_preset == preset, preset.code())
+                                    .on_hover_text(preset.label())
+                                    .clicked()
+                                {
+                                    state.layout_preset = preset;
+                                    if preset == LayoutPreset::B3d {
+                                        state.show_t_toolbar = true;
+                                    }
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
+                                }
+                            }
+                        });
+                        let op_mode_hint = if state.layout_preset.uses_unified_solid_ops() {
+                            "Operaciones de sólido: Unificadas (Crear / Unir / Cortar en 1 botón)"
+                        } else {
+                            "Operaciones de sólido: Separadas (Aditivo + Corte independientes)"
+                        };
+                        ui.label(RichText::new(op_mode_hint).small().color(tokens.text_dim));
                         ui.add_space(6.0);
                         ui.checkbox(
                             &mut state.accent_follows_tab,
@@ -271,6 +289,11 @@ pub fn draw_preferences_window(
                                     if preset == LayoutPreset::B3d {
                                         state.show_t_toolbar = true;
                                     }
+                                    state.theme_preset = ThemePreset::detect(
+                                        state.theme_mode,
+                                        state.layout_preset,
+                                        state.icon_style,
+                                    );
                                 }
                                 ui.label(
                                     RichText::new(preset.summary())

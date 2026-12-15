@@ -48,4 +48,5 @@ Para reportar un fallo, abre un issue en [GitHub Issues](https://github.com/zero
 
 ## Licencia
 
-Consulta el archivo [LICENSE](LICENSE) de este repositorio para conocer los términos de licencia.
+- **Código fuente:** `GPL-3.0-only` — consulta [LICENSE](LICENSE).
+- **Marca, logo e iconos propios:** consulta [BRAND_AND_ARTWORK_LICENSE.md](BRAND_AND_ARTWORK_LICENSE.md).
