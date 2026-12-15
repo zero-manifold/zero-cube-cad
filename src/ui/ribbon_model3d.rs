@@ -64,7 +64,9 @@ pub(super) fn draw_model3d_ribbon(
             let _ = ui.small_button("Coil");
         });
         ui.vertical(|ui| {
-            let _ = ui.small_button("Hole");
+            if ui.small_button("Hole").clicked() {
+                actions.drill_hole = true;
+            }
             let _ = ui.small_button("Slot");
             let _ = ui.small_button("Rib");
         });

@@ -183,6 +183,48 @@ pub(crate) fn dispatch_ribbon_ipc(
             z_offset: 0.0,
             step_size: 0.5,
         })
+    } else if actions.drill_hole {
+        Some(Command::DrillHole {
+            diameter: 6.0,
+            depth: ui_state.depth.max(10.0),
+            center_xy: [15.0, 15.0],
+            head_dia: Some(11.0),
+            head_depth: Some(3.0),
+        })
+    } else if actions.measure_solid {
+        Some(Command::MeasureSolid { density_g_cm3: 2.7 })
+    } else if actions.sheet_unfold {
+        Some(Command::SheetUnfold {
+            leg_a: 30.0,
+            leg_b: 20.0,
+            thickness: 2.0,
+            inner_radius: 2.0,
+            bend_angle_deg: 90.0,
+            k_factor: 0.44,
+        })
+    } else if actions.build_frame {
+        Some(Command::BuildFrame {
+            section_kind: "square_tube".to_string(),
+            size: 40.0,
+            wall: 3.0,
+            length_mm: 120.0,
+        })
+    } else if actions.analyze_draft {
+        Some(Command::AnalyzeDraft { min_draft_deg: 2.0 })
+    } else if actions.generate_gcode {
+        Some(Command::GenerateGcode {
+            profile_points: vec![[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]],
+            total_depth: 6.0,
+            step_down: 2.0,
+            feed_mm_min: 600.0,
+        })
+    } else if actions.export_dxf {
+        Some(Command::ExportDxf {
+            width: ui_state.width,
+            height: ui_state.height,
+            depth: ui_state.depth,
+            view: "front".to_string(),
+        })
     } else {
         None
     };
@@ -256,6 +298,55 @@ pub(crate) fn dispatch_ribbon_ipc(
                                 max_residual
                             ));
                             out.clear_error = true;
+                        }
+                        CorePayload::MassProps {
+                            volume_mm3,
+                            surface_area_mm2,
+                            mass_g,
+                            ..
+                        } => {
+                            ui_state.picked_label = Some(format!(
+                                "Vol: {volume_mm3:.1} mm³ | Área: {surface_area_mm2:.1} mm² | {mass_g:.2} g"
+                            ));
+                            out.clear_error = true;
+                        }
+                        CorePayload::SheetUnfold {
+                            bend_allowance_mm,
+                            flat_length_mm,
+                            mesh,
+                            ..
+                        } => {
+                            ui_state.picked_label = Some(format!(
+                                "Chapa BA: {bend_allowance_mm:.2} mm | Flat: {flat_length_mm:.2} mm"
+                            ));
+                            out.new_mesh = Some(Arc::new(*mesh));
+                            out.clear_error = true;
+                        }
+                        CorePayload::DraftReport {
+                            positive_tris,
+                            marginal_tris,
+                            undercut_tris,
+                        } => {
+                            ui_state.picked_label = Some(format!(
+                                "Draft OK: {positive_tris} | Vert: {marginal_tris} | Undercut: {undercut_tris}"
+                            ));
+                            out.clear_error = true;
+                        }
+                        CorePayload::TextOutput { format, content } => {
+                            let path = if format == "gcode" {
+                                "export.gcode"
+                            } else if format == "dxf" {
+                                "export.dxf"
+                            } else {
+                                "export.txt"
+                            };
+                            if let Err(err) = std::fs::write(path, &content) {
+                                out.last_error = Some(format!("write {path} failed: {err}"));
+                            } else {
+                                ui_state.picked_label =
+                                    Some(format!("Exportado {path} ({} B)", content.len()));
+                                out.clear_error = true;
+                            }
                         }
                         _ => {}
                     }

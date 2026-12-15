@@ -85,34 +85,7 @@ impl eframe::App for ZeroCubeApp {
         if (ctx.zoom_factor() - self.ui_state.ui_scale).abs() > 0.01 {
             ctx.set_zoom_factor(self.ui_state.ui_scale);
         }
-        let mut actions = UiActions {
-            rebuild_active: false,
-            theme_changed: false,
-            undo_requested: false,
-            redo_requested: false,
-            save_requested: false,
-            load_requested: false,
-            open_extrude: false,
-            open_revolve: false,
-            delete_entity: false,
-            timeline_changed: false,
-            apply_chamfer: false,
-            apply_fillet: false,
-            apply_shell: false,
-            apply_pattern: false,
-            export_step: false,
-            import_step: false,
-            export_stl: false,
-            export_3mf: false,
-            apply_field_lattice: false,
-            project_hlr: false,
-            check_printability: false,
-            create_torus: false,
-            create_bspline_patch: false,
-            run_ssi: false,
-            finish_sketch: false,
-            assembly_insert: false,
-        };
+        let mut actions = UiActions::default();
 
         if !self.ui_state.zen_mode {
             draw_top_chrome(
