@@ -105,6 +105,16 @@ impl FeatureOpState {
         target_name: impl Into<String>,
         sketch: &SketchState,
     ) {
+        self.open_extrude_with_mode(target_entity_id, target_name, sketch, BooleanMode::NewSolid);
+    }
+
+    pub fn open_extrude_with_mode(
+        &mut self,
+        target_entity_id: u64,
+        target_name: impl Into<String>,
+        sketch: &SketchState,
+        operation: BooleanMode,
+    ) {
         let profile_2d = extract_profile_2d(sketch);
         self.active = Some(ActiveFeatureOp {
             kind: FeatureOpKind::Extrude,
@@ -118,7 +128,7 @@ impl FeatureOpState {
             distance: 20.0,
             angle_deg: 360.0,
             direction: ExtrudeDir::Positive,
-            operation: BooleanMode::NewSolid,
+            operation,
             dragging: false,
             drag_start_px: Pos2::ZERO,
             drag_start_val: 20.0,
@@ -135,6 +145,16 @@ impl FeatureOpState {
         target_name: impl Into<String>,
         sketch: &SketchState,
     ) {
+        self.open_revolve_with_mode(target_entity_id, target_name, sketch, BooleanMode::NewSolid);
+    }
+
+    pub fn open_revolve_with_mode(
+        &mut self,
+        target_entity_id: u64,
+        target_name: impl Into<String>,
+        sketch: &SketchState,
+        operation: BooleanMode,
+    ) {
         let profile_2d = extract_revolve_profile_2d(sketch);
         self.active = Some(ActiveFeatureOp {
             kind: FeatureOpKind::Revolve,
@@ -148,7 +168,7 @@ impl FeatureOpState {
             distance: 20.0,
             angle_deg: 270.0,
             direction: ExtrudeDir::Positive,
-            operation: BooleanMode::NewSolid,
+            operation,
             dragging: false,
             drag_start_px: Pos2::ZERO,
             drag_start_val: 270.0,

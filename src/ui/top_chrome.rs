@@ -164,6 +164,11 @@ pub fn draw_top_chrome(
                             if preset == LayoutPreset::B3d {
                                 state.show_t_toolbar = true;
                             }
+                            state.theme_preset = crate::preferences::ThemePreset::detect(
+                                state.theme_mode,
+                                state.layout_preset,
+                                state.icon_style,
+                            );
                             ui.close_menu();
                         }
                     }
@@ -218,6 +223,11 @@ pub fn draw_top_chrome(
                         } else {
                             ThemeMode::Dark
                         };
+                        state.theme_preset = crate::preferences::ThemePreset::detect(
+                            state.theme_mode,
+                            state.layout_preset,
+                            state.icon_style,
+                        );
                         actions.theme_changed = true;
                     }
                     if ui

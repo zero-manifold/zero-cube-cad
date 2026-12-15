@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 
 use crate::camera::OrbitCamera;
-use crate::icons::{draw_tool_icon, ToolIconKind};
+use crate::icons::{draw_tool_icon_styled, IconStyle, ToolIconKind};
 use crate::sketch_ui::SketchState;
 use crate::theme::ThemeTokens;
 
@@ -74,21 +74,23 @@ pub(super) fn draw_ribbon_bar(
                                             }
                                         });
                                         ribbon_group(ui, "Create", tokens, |ui| {
-                                            if icon_ribbon_btn(
+                                            if icon_ribbon_btn_styled(
                                                 ui,
                                                 "Extrude",
                                                 ToolIconKind::Extrude,
                                                 state.feature_op_open,
                                                 tokens,
+                                                state.icon_style,
                                             ) {
                                                 actions.open_extrude = true;
                                             }
-                                            if icon_ribbon_btn(
+                                            if icon_ribbon_btn_styled(
                                                 ui,
                                                 "Revolve",
                                                 ToolIconKind::Revolve,
                                                 state.feature_op_open,
                                                 tokens,
+                                                state.icon_style,
                                             ) {
                                                 actions.open_revolve = true;
                                             }
@@ -96,12 +98,13 @@ pub(super) fn draw_ribbon_bar(
                                     }
                                     WorkspaceKind::Am => {
                                         ribbon_group(ui, "Additive (AM)", tokens, |ui| {
-                                            let _ = icon_ribbon_btn(
+                                            let _ = icon_ribbon_btn_styled(
                                                 ui,
                                                 "Slice B-Rep",
                                                 ToolIconKind::SliceAm,
                                                 true,
                                                 tokens,
+                                                state.icon_style,
                                             );
                                             ui.vertical(|ui| {
                                                 if ui.small_button("DFM Check").clicked() {
@@ -318,12 +321,13 @@ pub(super) fn ribbon_group(
     ui.separator();
 }
 
-pub(super) fn icon_ribbon_btn(
+pub(super) fn icon_ribbon_btn_styled(
     ui: &mut egui::Ui,
     label: &str,
     kind: ToolIconKind,
     active: bool,
     tokens: ThemeTokens,
+    icon_style: IconStyle,
 ) -> bool {
     let size = egui::vec2(74.0, 54.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -364,7 +368,7 @@ pub(super) fn icon_ribbon_btn(
         } else {
             tokens.text_dim
         };
-        draw_tool_icon(ui.painter(), icon_rect, kind, icon_color);
+        draw_tool_icon_styled(ui.painter(), icon_rect, kind, icon_color, icon_style);
         ui.painter().text(
             Pos2::new(rect.center().x, rect.bottom() - 10.0),
             egui::Align2::CENTER_CENTER,

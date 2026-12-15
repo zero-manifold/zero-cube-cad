@@ -14,6 +14,7 @@ pub fn draw_feature_property_panel(
     state: &mut FeatureOpState,
     tokens: ThemeTokens,
     side: OpPanelSide,
+    unified_ops: bool,
 ) -> FeaturePanelAction {
     let Some(op) = state.active.as_mut() else {
         return FeaturePanelAction::None;
@@ -104,19 +105,38 @@ pub fn draw_feature_property_panel(
                             }
 
                             ui.label("Operación:");
-                            ui.horizontal(|ui| {
-                                for mode in
-                                    [BooleanMode::NewSolid, BooleanMode::Join, BooleanMode::Cut]
-                                {
-                                    if ui
-                                        .selectable_label(op.operation == mode, mode.label())
-                                        .clicked()
+                            if unified_ops {
+                                ui.horizontal(|ui| {
+                                    for mode in
+                                        [BooleanMode::NewSolid, BooleanMode::Join, BooleanMode::Cut]
                                     {
-                                        op.operation = mode;
-                                        changed = true;
+                                        if ui
+                                            .selectable_label(op.operation == mode, mode.label())
+                                            .clicked()
+                                        {
+                                            op.operation = mode;
+                                            changed = true;
+                                        }
                                     }
-                                }
-                            });
+                                });
+                            } else if op.operation == BooleanMode::Cut {
+                                ui.label(
+                                    RichText::new("Cut (preconfigurado por Layout)")
+                                        .color(tokens.accent_bright),
+                                );
+                            } else {
+                                ui.horizontal(|ui| {
+                                    for mode in [BooleanMode::NewSolid, BooleanMode::Join] {
+                                        if ui
+                                            .selectable_label(op.operation == mode, mode.label())
+                                            .clicked()
+                                        {
+                                            op.operation = mode;
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                            }
                             ui.end_row();
                         });
 
