@@ -2,17 +2,26 @@
 
 //! ZeroCubeCAD (`zero-cube-cad`) — Desktop application entry point (F18-F20).
 
+mod assembly;
 mod backend;
 mod camera;
 mod commands;
 mod document;
+mod drawing;
+mod feature_ghost;
 mod feature_op;
+mod feature_panel;
+#[cfg(not(target_arch = "wasm32"))]
+mod headless;
 mod icons;
-mod mesh_ws;
+mod ipc_dispatch;
+mod navigation;
+mod picking;
 mod preferences;
 mod protocol;
 mod sketch_ui;
 mod theme;
+mod timeline;
 mod ui;
 mod viewport;
 
@@ -21,22 +30,24 @@ use std::sync::Arc;
 use eframe::egui;
 use eframe::egui_wgpu;
 
+use crate::assembly::{draw_assembly_gizmo, draw_assembly_panel, AssemblyState};
 use crate::backend::{CoreBackend, SidecarBackend};
 use crate::camera::OrbitCamera;
 use crate::commands::{AppCommand, CommandPaletteState};
 use crate::document::{load_zcc, save_zcc, DocumentSnapshot, HistoryStack};
+use crate::drawing::{draw_drawing_workspace, DrawingState};
 use crate::feature_op::{
     draw_feature_gizmo, draw_feature_property_panel, FeatureOpKind, FeatureOpState,
     FeaturePanelAction,
 };
 use crate::preferences::draw_preferences_window;
 use crate::protocol::{Command, CorePayload, MeshData, PROTOCOL_VERSION};
-use crate::sketch_ui::{draw_sketch_hud_and_canvas, SketchState};
+use crate::sketch_ui::{draw_reference_planes_3d, draw_sketch_hud_and_canvas, SketchState};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{
-    draw_bottom_timeline, draw_model_browser, draw_properties_panel, draw_radial_pie_menu,
-    draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind, UiActions, UiState,
-    WorkspaceKind,
+    draw_agentic_dock, draw_bottom_timeline, draw_model_browser, draw_properties_panel,
+    draw_radial_pie_menu, draw_t_toolbar, draw_top_chrome, draw_viewport_overlays, PrimitiveKind,
+    UiActions, UiState, WorkspaceKind,
 };
 use crate::viewport::{ViewportCallback, ViewportResources};
 
@@ -55,6 +66,8 @@ struct ZeroCubeApp {
     last_snapshot: DocumentSnapshot,
     sketch: SketchState,
     feature_op: FeatureOpState,
+    drawing: DrawingState,
+    assembly: AssemblyState,
 }
 
 impl ZeroCubeApp {
@@ -108,8 +121,12 @@ impl ZeroCubeApp {
             last_snapshot,
             sketch: SketchState::default(),
             feature_op: FeatureOpState::default(),
+            drawing: DrawingState::default(),
+            assembly: AssemblyState::default(),
         };
-        app.rebuild_active();
+        if app.ui_state.active_entity_id.is_some() {
+            app.rebuild_active();
+        }
         app
     }
 
@@ -146,38 +163,48 @@ impl ZeroCubeApp {
     }
 
     fn save_project(&mut self) {
-        let path_str = self.ui_state.project_path.trim();
-        let path = std::path::Path::new(if path_str.is_empty() {
-            "Part1.zcc"
-        } else {
-            path_str
-        });
-        let snap = DocumentSnapshot::from_ui(&self.ui_state);
-        match save_zcc(path, &snap) {
-            Ok(()) => self.last_error = None,
-            Err(err) => self.last_error = Some(err),
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path_str = self.ui_state.project_path.trim();
+            let path = std::path::Path::new(if path_str.is_empty() {
+                "Part1.zcc"
+            } else {
+                path_str
+            });
+            let snap = DocumentSnapshot::from_ui(&self.ui_state);
+            match save_zcc(path, &snap) {
+                Ok(()) => self.last_error = None,
+                Err(err) => self.last_error = Some(err),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.last_error = Some("Guardado local .zcc disponible en build nativa".to_string());
         }
     }
 
     fn open_project(&mut self) {
-        let path_str = self.ui_state.project_path.trim();
-        let path = std::path::Path::new(if path_str.is_empty() {
-            "Part1.zcc"
-        } else {
-            path_str
-        });
-        match load_zcc(path) {
-            Ok((snap, _meta)) => {
-                snap.apply_to_ui(&mut self.ui_state);
-                self.commit_history();
-                if let Some(mesh_data) = self.ui_state.mesh_ws.evaluate() {
-                    self.mesh = Some(Arc::new(mesh_data));
-                } else {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path_str = self.ui_state.project_path.trim();
+            let path = std::path::Path::new(if path_str.is_empty() {
+                "Part1.zcc"
+            } else {
+                path_str
+            });
+            match load_zcc(path) {
+                Ok((snap, _meta)) => {
+                    snap.apply_to_ui(&mut self.ui_state);
+                    self.commit_history();
                     self.rebuild_active();
+                    self.last_error = None;
                 }
-                self.last_error = None;
+                Err(err) => self.last_error = Some(err),
             }
-            Err(err) => self.last_error = Some(err),
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.last_error = Some("Apertura local .zcc disponible en build nativa".to_string());
         }
     }
 
@@ -239,9 +266,10 @@ impl ZeroCubeApp {
                 self.ui_state.show_t_toolbar = !self.ui_state.show_t_toolbar;
             }
             AppCommand::ToggleTheme => {
-                self.ui_state.theme_mode = match self.ui_state.theme_mode {
-                    ThemeMode::Dark => ThemeMode::Light,
-                    ThemeMode::Light => ThemeMode::Dark,
+                self.ui_state.theme_mode = if self.ui_state.theme_mode.is_dark() {
+                    ThemeMode::Light
+                } else {
+                    ThemeMode::Dark
                 };
                 ThemeTokens::for_mode(self.ui_state.theme_mode)
                     .apply(ctx, self.ui_state.theme_mode);
@@ -281,6 +309,47 @@ impl ZeroCubeApp {
             AppCommand::Redo => self.redo(),
             AppCommand::SaveProject => self.save_project(),
             AppCommand::OpenProject => self.open_project(),
+            AppCommand::RollLeft15 => self.camera.roll_by(-15.0_f32.to_radians()),
+            AppCommand::RollRight15 => self.camera.roll_by(15.0_f32.to_radians()),
+            AppCommand::SketchLine => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Line;
+            }
+            AppCommand::SketchRect => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Rectangle;
+            }
+            AppCommand::SketchCircle => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Circle;
+            }
+            AppCommand::SketchArc => {
+                self.sketch.tool = crate::sketch_ui::SketchTool::Arc;
+            }
+            AppCommand::ExitSketch => {
+                self.ui_state.workspace = WorkspaceKind::Model3D;
+            }
+            AppCommand::BenchmarkBracketStep => {
+                self.ui_state.primitive = PrimitiveKind::Box;
+                self.ui_state.width = 60.0;
+                self.ui_state.height = 40.0;
+                self.ui_state.depth = 8.0;
+                self.rebuild_active();
+                if let Some(ref mut backend) = self.backend {
+                    if let Ok(reply) = backend.execute(Command::ExportStep {
+                        name: "BracketBenchmark".to_string(),
+                        width: 60.0,
+                        height: 40.0,
+                        depth: 8.0,
+                        material: Some("Aluminum 6061".to_string()),
+                        density_kg_m3: Some(2700.0),
+                        placement: [0.0, 0.0, 0.0],
+                    }) {
+                        if let CorePayload::StepText { step_text } = reply.payload {
+                            let _ = std::fs::write("bracket_benchmark.step", step_text);
+                            self.ui_state.picked_label =
+                                Some("Benchmark: bracket_benchmark.step".to_string());
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -312,6 +381,24 @@ impl eframe::App for ZeroCubeApp {
             self.ui_state.show_preferences = !self.ui_state.show_preferences;
         }
         if !ctx.wants_keyboard_input() {
+            ctx.input(|i| {
+                if i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft) {
+                    let deg = if i.modifiers.shift {
+                        -90.0_f32
+                    } else {
+                        -15.0_f32
+                    };
+                    self.camera.roll_by(deg.to_radians());
+                }
+                if i.modifiers.alt && i.key_pressed(egui::Key::ArrowRight) {
+                    let deg = if i.modifiers.shift {
+                        90.0_f32
+                    } else {
+                        15.0_f32
+                    };
+                    self.camera.roll_by(deg.to_radians());
+                }
+            });
             if ctx.input(|i| i.key_pressed(egui::Key::T)) {
                 self.ui_state.show_t_toolbar = !self.ui_state.show_t_toolbar;
             }
@@ -331,7 +418,11 @@ impl eframe::App for ZeroCubeApp {
             .sync_entity_alive(self.ui_state.active_entity_id);
         self.ui_state.feature_op_open = self.feature_op.is_open();
 
-        let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode);
+        let tokens = ThemeTokens::for_mode(self.ui_state.theme_mode)
+            .with_workspace_accent(self.ui_state.workspace, self.ui_state.accent_follows_tab);
+        if (ctx.zoom_factor() - self.ui_state.ui_scale).abs() > 0.01 {
+            ctx.set_zoom_factor(self.ui_state.ui_scale);
+        }
         let mut actions = UiActions {
             rebuild_active: false,
             theme_changed: false,
@@ -342,21 +433,45 @@ impl eframe::App for ZeroCubeApp {
             open_extrude: false,
             open_revolve: false,
             delete_entity: false,
-            import_mesh_requested: false,
-            rebuild_mesh_requested: false,
-            add_mesh_op: None,
+            timeline_changed: false,
+            apply_chamfer: false,
+            apply_fillet: false,
+            apply_shell: false,
+            apply_pattern: false,
+            export_step: false,
+            import_step: false,
+            export_stl: false,
+            export_3mf: false,
+            apply_field_lattice: false,
+            project_hlr: false,
+            check_printability: false,
+            create_torus: false,
+            create_bspline_patch: false,
+            run_ssi: false,
+            finish_sketch: false,
+            assembly_insert: false,
         };
 
         if !self.ui_state.zen_mode {
             draw_top_chrome(
                 ctx,
                 &mut self.ui_state,
+                &mut self.sketch,
+                &mut self.camera,
                 tokens,
                 &self.core_status,
                 &mut actions,
             );
-            draw_bottom_timeline(ctx, &self.ui_state, tokens);
-            draw_model_browser(ctx, &mut self.ui_state, tokens, &mut actions);
+            draw_bottom_timeline(ctx, &mut self.ui_state, tokens, &mut actions);
+            draw_agentic_dock(ctx, &mut self.ui_state, tokens, &mut actions);
+            draw_model_browser(
+                ctx,
+                &mut self.ui_state,
+                &mut self.sketch,
+                &mut self.camera,
+                tokens,
+                &mut actions,
+            );
             draw_properties_panel(
                 ctx,
                 &mut self.ui_state,
@@ -364,23 +479,84 @@ impl eframe::App for ZeroCubeApp {
                 self.last_error.as_deref(),
                 &mut actions,
             );
-            match draw_feature_property_panel(ctx, &mut self.feature_op, tokens) {
+            match draw_feature_property_panel(
+                ctx,
+                &mut self.feature_op,
+                tokens,
+                self.ui_state.layout_preset.op_panel_side(),
+            ) {
                 FeaturePanelAction::Confirm => {
                     if let Some(op) = &self.feature_op.active {
-                        match op.kind {
+                        let profile: Vec<[f64; 2]> = if op.profile_2d.len() >= 3 {
+                            op.profile_2d
+                                .iter()
+                                .map(|p| [p[0] as f64, p[1] as f64])
+                                .collect()
+                        } else {
+                            let hw = (self.ui_state.width * 0.5).max(1.0);
+                            let hh = (self.ui_state.height * 0.5).max(1.0);
+                            vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
+                        };
+                        let ipc_cmd = match op.kind {
                             FeatureOpKind::Extrude => {
+                                let dist = op.distance.abs().max(0.1);
+                                let symmetric =
+                                    op.direction == crate::feature_op::ExtrudeDir::Symmetric;
                                 self.ui_state.primitive = PrimitiveKind::Box;
-                                self.ui_state.depth = op.distance.abs().max(0.1);
+                                self.ui_state.depth = dist;
+                                self.ui_state.timeline.add_feature(
+                                    "Extrude",
+                                    crate::timeline::TimelineFeatureKind::Extrude {
+                                        distance: dist,
+                                        symmetric,
+                                    },
+                                );
+                                let op_str = match op.operation {
+                                    crate::feature_op::BooleanMode::NewSolid => "new",
+                                    crate::feature_op::BooleanMode::Join => "join",
+                                    crate::feature_op::BooleanMode::Cut => "cut",
+                                };
+                                Command::ExtrudeProfile {
+                                    points: profile,
+                                    distance: dist,
+                                    symmetric,
+                                    operation: Some(op_str.to_string()),
+                                }
                             }
                             FeatureOpKind::Revolve => {
+                                let angle_deg = op.angle_deg.clamp(1.0, 360.0);
                                 self.ui_state.primitive = PrimitiveKind::Cylinder;
+                                self.ui_state.timeline.add_feature(
+                                    "Revolve",
+                                    crate::timeline::TimelineFeatureKind::Revolve { angle_deg },
+                                );
+                                Command::RevolveProfile {
+                                    points: profile,
+                                    axis: "y".to_string(),
+                                    angle_radians: angle_deg.to_radians(),
+                                    segments: self.ui_state.segments,
+                                }
+                            }
+                        };
+                        self.ui_state.active_entity_id = Some(1);
+                        if self.ui_state.workspace == WorkspaceKind::Sketch {
+                            self.ui_state.workspace = WorkspaceKind::Model3D;
+                        }
+                        self.feature_op.close();
+                        self.commit_history();
+                        if let Some(ref mut backend) = self.backend {
+                            if let Ok(reply) = backend.execute(ipc_cmd) {
+                                self.last_ipc_ms = reply.roundtrip.as_secs_f64() * 1000.0;
+                                if let CorePayload::Mesh(m) = reply.payload {
+                                    self.mesh = Some(Arc::new(m));
+                                    self.mesh_version += 1;
+                                    self.last_error = None;
+                                }
                             }
                         }
-                        self.ui_state.active_entity_id = Some(1);
+                    } else {
+                        self.feature_op.close();
                     }
-                    self.feature_op.close();
-                    self.commit_history();
-                    self.rebuild_active();
                 }
                 FeaturePanelAction::Cancel => {
                     self.feature_op.close();
@@ -411,37 +587,40 @@ impl eframe::App for ZeroCubeApp {
         if actions.load_requested {
             self.open_project();
         }
-        if actions.import_mesh_requested {
-            let path_str = self.ui_state.mesh_ws.import_path.trim().to_string();
-            let path = std::path::Path::new(&path_str);
-            match mesh_ws::import_mesh_file(path) {
-                Ok(payload) => {
-                    let name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("mesh")
-                        .to_string();
-                    self.ui_state.mesh_ws.load_payload(name, payload);
-                    self.ui_state.show_properties = true;
-                    actions.rebuild_mesh_requested = true;
-                    self.last_error = None;
-                }
-                Err(err) => {
-                    self.ui_state.mesh_ws.last_error = Some(err.clone());
-                    self.last_error = Some(err);
-                }
-            }
-        }
-        if let Some(op_kind) = actions.add_mesh_op.take() {
-            self.ui_state.mesh_ws.add_op(op_kind);
-            self.ui_state.show_properties = true;
-            actions.rebuild_mesh_requested = true;
-        }
-        if actions.rebuild_mesh_requested {
-            if let Some(mesh_data) = self.ui_state.mesh_ws.evaluate() {
-                self.mesh = Some(Arc::new(mesh_data));
+        if actions.timeline_changed {
+            if let Some(params) = self.ui_state.timeline.evaluate_active_params() {
+                self.ui_state.primitive = params.primitive;
+                self.ui_state.width = params.width;
+                self.ui_state.height = params.height;
+                self.ui_state.depth = params.depth;
+                self.ui_state.radius = params.radius;
+                self.ui_state.top_radius = params.top_radius;
+                self.ui_state.segments = params.segments;
+                self.ui_state.rings = params.rings;
+                self.ui_state.active_entity_id = Some(1);
                 self.commit_history();
+                self.rebuild_active();
+            } else {
+                self.ui_state.active_entity_id = None;
+                self.mesh = None;
             }
+        }
+        let ipc_out = crate::ipc_dispatch::dispatch_ribbon_ipc(
+            &mut self.backend,
+            &mut self.ui_state,
+            &actions,
+        );
+        if let Some(ms) = ipc_out.last_ipc_ms {
+            self.last_ipc_ms = ms;
+        }
+        if let Some(m) = ipc_out.new_mesh {
+            self.mesh = Some(m);
+            self.mesh_version += 1;
+        }
+        if ipc_out.clear_error {
+            self.last_error = None;
+        } else if let Some(err) = ipc_out.last_error {
+            self.last_error = Some(err);
         }
         if actions.open_extrude {
             let id = self.ui_state.active_entity_id.unwrap_or(1);
@@ -467,92 +646,230 @@ impl eframe::App for ZeroCubeApp {
 
         let mut pending_cmd = self.palette.draw(ctx);
 
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
-            .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                let gizmo_busy =
-                    draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
-                let response = ui.interact(
-                    rect,
-                    ui.id().with("viewport_drag"),
-                    egui::Sense::click_and_drag(),
+        if self.ui_state.workspace == WorkspaceKind::Drawing {
+            let draw_acts = draw_drawing_workspace(ctx, &mut self.drawing, &tokens);
+            if draw_acts.refresh_hlr {
+                self.drawing.rebuild_basic_dimensions(
+                    self.ui_state.width,
+                    self.ui_state.height,
+                    self.ui_state.depth,
                 );
-
-                if response.secondary_clicked() {
-                    self.pie_center = response.interact_pointer_pos();
+                if let Some(ref mut backend) = self.backend {
+                    for view in &mut self.drawing.views {
+                        if let Ok(reply) = backend.execute(Command::ProjectHlrBox {
+                            width: self.ui_state.width,
+                            height: self.ui_state.height,
+                            depth: self.ui_state.depth,
+                            view: view.kind.ipc_name().to_string(),
+                        }) {
+                            if let CorePayload::HlrProjection {
+                                visible, hidden, ..
+                            } = reply.payload
+                            {
+                                view.visible = visible;
+                                view.hidden = hidden;
+                            }
+                        }
+                    }
+                    self.drawing.status_note = Some("HLR actualizado".to_string());
+                } else {
+                    self.drawing.status_note = Some("Core offline".to_string());
                 }
-
-                if !gizmo_busy
-                    && (response.dragged_by(egui::PointerButton::Middle)
-                        || response.dragged_by(egui::PointerButton::Primary))
-                {
-                    let delta = response.drag_delta();
-                    if ui.input(|i| i.modifiers.shift) {
-                        self.camera.pan(delta.x, delta.y);
-                    } else {
-                        self.camera.orbit(-delta.x * 0.008, delta.y * 0.008);
+            }
+            if draw_acts.export_svg {
+                let svg = self.drawing.to_svg();
+                match std::fs::write("drawing_sheet.svg", svg) {
+                    Ok(()) => {
+                        self.drawing.status_note = Some("Guardado drawing_sheet.svg".to_string())
+                    }
+                    Err(err) => self.last_error = Some(format!("SVG export failed: {err}")),
+                }
+            }
+            if draw_acts.export_pdf {
+                let pdf = self.drawing.to_pdf();
+                match std::fs::write("drawing_sheet.pdf", pdf) {
+                    Ok(()) => {
+                        self.drawing.status_note = Some("Guardado drawing_sheet.pdf".to_string())
+                    }
+                    Err(err) => self.last_error = Some(format!("PDF export failed: {err}")),
+                }
+            }
+        } else {
+            if self.ui_state.workspace == WorkspaceKind::Assembly {
+                let asm_acts = draw_assembly_panel(ctx, &mut self.assembly, &tokens);
+                if asm_acts.insert_active || actions.assembly_insert {
+                    if let Some(ref m) = self.mesh {
+                        let name = self.ui_state.primitive.node_name();
+                        self.assembly.insert_part(name, m);
+                        if let Some(composed) = self.assembly.compose_mesh() {
+                            self.mesh = Some(Arc::new(composed));
+                            self.mesh_version += 1;
+                        }
+                    }
+                } else if asm_acts.changed {
+                    if let Some(composed) = self.assembly.compose_mesh() {
+                        self.mesh = Some(Arc::new(composed));
+                        self.mesh_version += 1;
                     }
                 }
+            }
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(tokens.bg_viewport))
+                .show(ctx, |ui| {
+                    let rect = ui.max_rect();
+                    let asm_gizmo_busy = self.ui_state.workspace == WorkspaceKind::Assembly
+                        && draw_assembly_gizmo(ui, rect, &self.camera, &mut self.assembly);
+                    if asm_gizmo_busy {
+                        if let Some(composed) = self.assembly.compose_mesh() {
+                            self.mesh = Some(Arc::new(composed));
+                            self.mesh_version += 1;
+                        }
+                    }
+                    let gizmo_busy = asm_gizmo_busy
+                        || draw_feature_gizmo(ui, rect, &self.camera, &mut self.feature_op, tokens);
+                    let in_sketch_draw = self.ui_state.workspace == WorkspaceKind::Sketch
+                        && !self.sketch.awaiting_plane;
+                    let response = ui.interact(
+                        rect,
+                        ui.id().with("viewport_drag"),
+                        if in_sketch_draw {
+                            egui::Sense::drag()
+                        } else {
+                            egui::Sense::click_and_drag()
+                        },
+                    );
 
-                let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-                if scroll.abs() > 0.0 && response.hovered() {
-                    self.camera.zoom(1.0 - (scroll * 0.0015).clamp(-0.3, 0.3));
-                }
+                    if response.secondary_clicked() {
+                        self.pie_center = response.interact_pointer_pos();
+                    }
+                    if !gizmo_busy
+                        && self.ui_state.workspace != WorkspaceKind::Sketch
+                        && response.clicked()
+                    {
+                        if let (Some(pos), Some(active_mesh)) =
+                            (response.interact_pointer_pos(), self.mesh.as_ref())
+                        {
+                            match picking::pick_mesh_entity(&self.camera, rect, pos, active_mesh) {
+                                Some(picking::PickedEntity::Edge { index, .. }) => {
+                                    self.ui_state.selected_edge_index = Some(index);
+                                    self.ui_state.picked_label = Some(format!("Edge #{index}"));
+                                }
+                                Some(picking::PickedEntity::Face { index, .. }) => {
+                                    self.ui_state.picked_label = Some(format!("Face #{index}"));
+                                }
+                                None => {
+                                    self.ui_state.picked_label = None;
+                                }
+                            }
+                        }
+                    }
 
-                let mesh = self
-                    .mesh
-                    .as_ref()
-                    .map(|m| (self.mesh_version, Arc::clone(m)));
-                let ghost = self
-                    .feature_op
-                    .ghost_mesh
-                    .as_ref()
-                    .map(|g| (self.feature_op.ghost_version, Arc::clone(g)));
-                let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
-                let cb = egui_wgpu::Callback::new_paint_callback(
-                    rect,
-                    ViewportCallback {
-                        camera: self.camera,
-                        aspect,
-                        mesh,
-                        ghost,
-                    },
-                );
-                ui.painter().add(cb);
+                    if !gizmo_busy {
+                        navigation::apply_viewport_navigation(
+                            ui,
+                            &response,
+                            &mut self.camera,
+                            self.ui_state.navigation_scheme,
+                            self.ui_state.invert_zoom,
+                        );
+                    }
 
-                let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
-                draw_t_toolbar(ctx, rect, &mut self.ui_state, tokens, &mut actions);
-                if actions.rebuild_active {
-                    self.commit_history();
-                    self.rebuild_active();
-                }
-                if self.ui_state.workspace == WorkspaceKind::Sketch
-                    && draw_sketch_hud_and_canvas(
+                    let mesh = self
+                        .mesh
+                        .as_ref()
+                        .map(|m| (self.mesh_version, Arc::clone(m)));
+                    let ghost = self
+                        .feature_op
+                        .ghost_mesh
+                        .as_ref()
+                        .map(|g| (self.feature_op.ghost_version, Arc::clone(g)));
+                    let aspect = (rect.width() / rect.height().max(1.0)).max(0.01);
+                    let is_render_ws = self.ui_state.workspace == WorkspaceKind::Render;
+                    let rs = self.ui_state.render_settings;
+                    let env_rgb = rs.env_preset.env_rgb();
+                    let cb = egui_wgpu::Callback::new_paint_callback(
+                        rect,
+                        ViewportCallback {
+                            camera: self.camera,
+                            aspect,
+                            material_color: self.ui_state.material.viewport_color(),
+                            render_params: [
+                                if is_render_ws { 1.0 } else { 0.0 },
+                                rs.metallic,
+                                rs.roughness,
+                                rs.exposure,
+                            ],
+                            env_color: [env_rgb[0], env_rgb[1], env_rgb[2], rs.rim_strength],
+                            show_edges: !is_render_ws || rs.show_edges,
+                            show_grid: if is_render_ws {
+                                rs.show_grid
+                            } else {
+                                self.ui_state.show_origin
+                            },
+                            mesh,
+                            ghost,
+                        },
+                    );
+                    ui.painter().add(cb);
+
+                    let tri_count = self.mesh.as_ref().map(|m| m.indices.len() / 3).unwrap_or(0);
+                    draw_t_toolbar(ctx, rect, &mut self.ui_state, tokens, &mut actions);
+                    if actions.rebuild_active {
+                        self.commit_history();
+                        self.rebuild_active();
+                    }
+                    let show_planes = self.ui_state.show_origin
+                        || (self.ui_state.workspace == WorkspaceKind::Sketch
+                            && self.sketch.awaiting_plane);
+                    if show_planes
+                        && (self.ui_state.workspace != WorkspaceKind::Sketch
+                            || self.sketch.awaiting_plane)
+                    {
+                        let awaiting = self.ui_state.workspace == WorkspaceKind::Sketch
+                            && self.sketch.awaiting_plane;
+                        if let Some(pl) = draw_reference_planes_3d(
+                            ctx,
+                            rect,
+                            &self.camera,
+                            awaiting,
+                            self.sketch.plane,
+                            tokens,
+                        ) {
+                            self.sketch.plane = pl;
+                            self.sketch.awaiting_plane = false;
+                            pl.align_camera(&mut self.camera);
+                        }
+                    }
+
+                    if actions.finish_sketch
+                        || (self.ui_state.workspace == WorkspaceKind::Sketch
+                            && draw_sketch_hud_and_canvas(
+                                ctx,
+                                rect,
+                                &mut self.sketch,
+                                &mut self.camera,
+                                tokens,
+                            ))
+                    {
+                        self.ui_state.workspace = WorkspaceKind::Model3D;
+                    }
+                    if let Some(cmd) = draw_viewport_overlays(
                         ctx,
                         rect,
-                        &mut self.sketch,
                         &mut self.camera,
-                        tokens,
-                    )
-                {
-                    self.ui_state.workspace = WorkspaceKind::Model3D;
-                }
-                if let Some(cmd) = draw_viewport_overlays(
-                    ctx,
-                    rect,
-                    &mut self.camera,
-                    self.ui_state.show_viewcube,
-                    &self.core_status,
-                    self.last_ipc_ms,
-                    tri_count,
-                ) {
-                    pending_cmd = Some(cmd);
-                }
-            });
+                        self.ui_state.show_viewcube,
+                        &self.core_status,
+                        self.last_ipc_ms,
+                        tri_count,
+                    ) {
+                        pending_cmd = Some(cmd);
+                    }
+                });
+        }
 
         if let Some(center) = self.pie_center {
-            let (pie_cmd, close) = draw_radial_pie_menu(ctx, center, tokens);
+            let (pie_cmd, close) =
+                draw_radial_pie_menu(ctx, center, self.ui_state.workspace, tokens);
             if let Some(cmd) = pie_cmd {
                 pending_cmd = Some(cmd);
             }
@@ -567,7 +884,11 @@ impl eframe::App for ZeroCubeApp {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
+    if let Some(code) = headless::try_run_headless() {
+        std::process::exit(code);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ZeroCubeCAD")
@@ -580,4 +901,28 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(ZeroCubeApp::new(cc)))),
     )
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use eframe::wasm_bindgen::JsCast as _;
+    let web_options = eframe::WebOptions::default();
+    wasm_bindgen_futures::spawn_local(async {
+        let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        let Some(canvas) = document
+            .get_element_by_id("zerocube_canvas")
+            .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
+        else {
+            return;
+        };
+        let _ = eframe::WebRunner::new()
+            .start(
+                canvas,
+                web_options,
+                Box::new(|cc| Ok(Box::new(ZeroCubeApp::new(cc)))),
+            )
+            .await;
+    });
 }

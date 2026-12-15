@@ -6,12 +6,20 @@ use glam::Vec3;
 use crate::camera::OrbitCamera;
 use crate::commands::AppCommand;
 use crate::icons::draw_viewcube;
+use crate::navigation::{NavigationScheme, UnitSystem};
 use crate::preferences::LayoutPreset;
 use crate::theme::ThemeTokens;
 
 use super::{PrimitiveKind, UiActions, UiState};
 
-pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeTokens) {
+pub fn draw_bottom_timeline(
+    ctx: &egui::Context,
+    state: &mut UiState,
+    tokens: ThemeTokens,
+    actions: &mut UiActions,
+) {
+    use crate::timeline::FeatureStatus;
+
     if !state.show_timeline {
         return;
     }
@@ -24,22 +32,88 @@ pub fn draw_bottom_timeline(ctx: &egui::Context, state: &UiState, tokens: ThemeT
         )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Home").color(tokens.text_dim));
+                ui.strong(&state.project_path);
                 ui.separator();
-                ui.strong("Part1.zcc");
+                if ui
+                    .small_button("|<")
+                    .on_hover_text("Roll to start")
+                    .clicked()
+                {
+                    state.timeline.set_rollback(0);
+                    actions.timeline_changed = true;
+                }
+                if ui.small_button("<").on_hover_text("Step back").clicked() {
+                    state.timeline.step_back();
+                    actions.timeline_changed = true;
+                }
+                if ui.small_button(">").on_hover_text("Step forward").clicked() {
+                    state.timeline.step_forward();
+                    actions.timeline_changed = true;
+                }
+                if ui.small_button(">|").on_hover_text("Roll to end").clicked() {
+                    state.timeline.roll_to_end();
+                    actions.timeline_changed = true;
+                }
                 ui.separator();
-                ui.label(RichText::new("Timeline:").small().color(tokens.text_dim));
-                let _ = ui.small_button("Origin");
-                let _ = ui.small_button(format!("F1: {}", state.primitive.node_name()));
+
+                let count = state.timeline.features.len();
+                for idx in 0..count {
+                    if idx == state.timeline.rollback_index {
+                        ui.label(RichText::new("||").strong().color(tokens.accent_bright));
+                    }
+                    let status = state.timeline.status_of(idx);
+                    let f = &state.timeline.features[idx];
+                    let selected = state.timeline.selected_id == Some(f.id);
+                    let text = match status {
+                        FeatureStatus::Active => RichText::new(&f.name),
+                        FeatureStatus::Suppressed => RichText::new(format!("[S] {}", f.name))
+                            .strikethrough()
+                            .color(tokens.text_dim),
+                        FeatureStatus::RolledBack => RichText::new(&f.name).color(tokens.text_dim),
+                    };
+                    let resp = ui
+                        .selectable_label(selected, text)
+                        .on_hover_text(f.kind.short_tag());
+                    if resp.clicked() {
+                        state.timeline.selected_id = Some(f.id);
+                        state.show_properties = true;
+                    }
+                    if resp.double_clicked() {
+                        state.timeline.set_rollback(idx + 1);
+                        actions.timeline_changed = true;
+                    }
+                }
+                if state.timeline.rollback_index >= count {
+                    ui.label(RichText::new("||").strong().color(tokens.accent_bright));
+                }
+
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{} | GPL-3.0 | Local-First",
-                            state.workspace.label()
-                        ))
-                        .small()
-                        .color(tokens.text_dim),
+                        RichText::new(format!("{} | GPL-3.0", state.workspace.label()))
+                            .small()
+                            .color(tokens.text_dim),
                     );
+                    egui::ComboBox::from_id_salt("status_units")
+                        .width(68.0)
+                        .selected_text(state.unit_system.code())
+                        .show_ui(ui, |ui| {
+                            for u in UnitSystem::ALL {
+                                if ui
+                                    .selectable_value(&mut state.unit_system, u, u.label())
+                                    .clicked()
+                                {
+                                    state.units = u.length_unit().to_string();
+                                }
+                            }
+                        });
+                    egui::ComboBox::from_id_salt("status_nav")
+                        .width(96.0)
+                        .selected_text(state.navigation_scheme.short_name())
+                        .show_ui(ui, |ui| {
+                            for nav in NavigationScheme::ALL {
+                                ui.selectable_value(&mut state.navigation_scheme, nav, nav.label());
+                            }
+                        });
                 });
             });
         });
@@ -219,16 +293,28 @@ pub fn draw_viewport_overlays(
 pub fn draw_radial_pie_menu(
     ctx: &egui::Context,
     center: Pos2,
+    workspace: super::WorkspaceKind,
     tokens: ThemeTokens,
 ) -> (Option<AppCommand>, bool) {
-    let items: [(&str, AppCommand); 6] = [
-        ("TOP", AppCommand::ViewTop),
-        ("ISO", AppCommand::ViewIso),
-        ("Cylinder", AppCommand::CreateCylinder),
-        ("Sphere", AppCommand::CreateSphere),
-        ("Cone", AppCommand::CreateCone),
-        ("Box", AppCommand::CreateBox),
-    ];
+    let items: [(&str, AppCommand); 6] = if workspace == super::WorkspaceKind::Sketch {
+        [
+            ("Line", AppCommand::SketchLine),
+            ("Rect", AppCommand::SketchRect),
+            ("Circle", AppCommand::SketchCircle),
+            ("Arc", AppCommand::SketchArc),
+            ("TOP", AppCommand::ViewTop),
+            ("Exit Sketch", AppCommand::ExitSketch),
+        ]
+    } else {
+        [
+            ("TOP", AppCommand::ViewTop),
+            ("ISO", AppCommand::ViewIso),
+            ("Cylinder", AppCommand::CreateCylinder),
+            ("Sphere", AppCommand::CreateSphere),
+            ("Cone", AppCommand::CreateCone),
+            ("Box", AppCommand::CreateBox),
+        ]
+    };
 
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Foreground,

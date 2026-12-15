@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::mesh_ws::MeshWorkspaceSnapshot;
 use crate::protocol::PROTOCOL_VERSION;
+use crate::timeline::TimelineSnapshot;
 use crate::ui::{MaterialKind, PrimitiveKind, UiState};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,7 +24,7 @@ pub struct DocumentSnapshot {
     pub segments: u32,
     pub rings: u32,
     #[serde(default)]
-    pub mesh_workspace: Option<MeshWorkspaceSnapshot>,
+    pub timeline: Option<TimelineSnapshot>,
 }
 
 impl DocumentSnapshot {
@@ -39,7 +39,7 @@ impl DocumentSnapshot {
             top_radius: state.top_radius,
             segments: state.segments,
             rings: state.rings,
-            mesh_workspace: state.mesh_ws.to_snapshot(),
+            timeline: Some(state.timeline.to_snapshot()),
         }
     }
 
@@ -53,7 +53,7 @@ impl DocumentSnapshot {
         state.top_radius = self.top_radius;
         state.segments = self.segments;
         state.rings = self.rings;
-        state.mesh_ws.apply_snapshot(self.mesh_workspace.as_ref());
+        state.timeline.apply_snapshot(self.timeline.as_ref());
     }
 }
 
@@ -216,31 +216,5 @@ mod tests {
         assert_eq!(loaded, snap);
         assert_eq!(meta.format_version, "0.1");
         assert_eq!(meta.units, "mm");
-    }
-
-    #[test]
-    fn zcc_roundtrip_preserves_mesh_workspace_payload() {
-        use crate::mesh_ws::{MeshDatumPlane, MeshOpKind, MeshPayload};
-
-        let mut ui = UiState::default();
-        ui.mesh_ws
-            .load_payload("sample.stl", MeshPayload::sample_box(12.0, 8.0, 4.0));
-        ui.mesh_ws.add_op(MeshOpKind::Mirror {
-            plane: MeshDatumPlane::XZ,
-            keep_original: true,
-        });
-        let snap = DocumentSnapshot::from_ui(&ui);
-
-        let path = std::env::temp_dir().join("zerocube_test_mesh_roundtrip.zcc");
-        save_zcc(&path, &snap).expect("save_zcc with mesh should succeed");
-        let (loaded, _) = load_zcc(&path).expect("load_zcc with mesh should succeed");
-        let _ = std::fs::remove_file(&path);
-
-        assert_eq!(loaded, snap);
-        let ws = loaded
-            .mesh_workspace
-            .expect("mesh_workspace should be present");
-        assert_eq!(ws.ops.len(), 2);
-        assert_eq!(ws.source_mesh.expect("payload").triangle_count(), 12);
     }
 }

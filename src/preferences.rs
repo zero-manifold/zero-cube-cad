@@ -3,8 +3,15 @@
 use eframe::egui::{self, Color32, RichText, Stroke};
 use serde::{Deserialize, Serialize};
 
+use crate::navigation::{NavigationScheme, UnitSystem};
 use crate::theme::{ThemeMode, ThemeTokens};
 use crate::ui::{UiActions, UiState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpPanelSide {
+    Left,
+    Right,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LayoutPreset {
@@ -58,6 +65,13 @@ impl LayoutPreset {
             Self::B3d => "Sin Ribbon grueso: barra lateral T en viewport, panel N y Outliner a la derecha.",
         }
     }
+
+    pub fn op_panel_side(self) -> OpPanelSide {
+        match self {
+            Self::F3d | Self::B3d => OpPanelSide::Right,
+            Self::In3D | Self::Sw3d | Self::Os3d | Self::Nx3d => OpPanelSide::Left,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,23 +102,6 @@ impl PreferencesTab {
             Self::Navigation => "Navegación",
             Self::Agentic => "Agentic / MCP",
             Self::SaveLoad => "Guardado (.zcc)",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NavigationScheme {
-    ClassicCad,
-    ViewportFirst,
-    WebCompact,
-}
-
-impl NavigationScheme {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::ClassicCad => "Classic CAD (MMB / Orbit)",
-            Self::ViewportFirst => "Viewport-First (MMB Orbit / Shift+MMB Pan)",
-            Self::WebCompact => "Web Compact (RMB Orbit / MMB Pan)",
         }
     }
 }
@@ -185,33 +182,53 @@ pub fn draw_preferences_window(
 
                                 ui.label("Unidades del modelo:");
                                 egui::ComboBox::from_id_salt("prefs_units")
-                                    .selected_text(&state.units)
+                                    .selected_text(state.unit_system.label())
                                     .show_ui(ui, |ui| {
-                                        for u in ["mm", "cm", "m", "in"] {
-                                            ui.selectable_value(&mut state.units, u.to_string(), u);
+                                        for u in UnitSystem::ALL {
+                                            if ui
+                                                .selectable_value(
+                                                    &mut state.unit_system,
+                                                    u,
+                                                    u.label(),
+                                                )
+                                                .clicked()
+                                            {
+                                                state.units = u.length_unit().to_string();
+                                            }
                                         }
                                     });
                                 ui.end_row();
                             });
                     }
                     PreferencesTab::Appearance => {
-                        ui.heading("Apariencia");
+                        ui.heading("Apariencia e Interfaz");
                         ui.separator();
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Tema:");
-                            if ui
-                                .selectable_label(state.theme_mode == ThemeMode::Dark, "Slate Dark")
-                                .clicked()
-                            {
-                                state.theme_mode = ThemeMode::Dark;
-                                actions.theme_changed = true;
+                            for mode in ThemeMode::ALL {
+                                if ui
+                                    .selectable_label(state.theme_mode == mode, mode.label())
+                                    .clicked()
+                                {
+                                    state.theme_mode = mode;
+                                    actions.theme_changed = true;
+                                }
                             }
-                            if ui
-                                .selectable_label(state.theme_mode == ThemeMode::Light, "Light")
-                                .clicked()
-                            {
-                                state.theme_mode = ThemeMode::Light;
-                                actions.theme_changed = true;
+                        });
+                        ui.add_space(6.0);
+                        ui.checkbox(
+                            &mut state.accent_follows_tab,
+                            "Color de acento sigue la pestaña activa",
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label("Escala UI:");
+                            ui.add(
+                                egui::Slider::new(&mut state.ui_scale, 0.85..=1.35)
+                                    .step_by(0.05)
+                                    .suffix("x"),
+                            );
+                            if ui.small_button("100%").clicked() {
+                                state.ui_scale = 1.0;
                             }
                         });
                         ui.add_space(6.0);
@@ -271,11 +288,7 @@ pub fn draw_preferences_window(
                     PreferencesTab::Navigation => {
                         ui.heading("Navegación 3D");
                         ui.separator();
-                        for scheme in [
-                            NavigationScheme::ClassicCad,
-                            NavigationScheme::ViewportFirst,
-                            NavigationScheme::WebCompact,
-                        ] {
+                        for scheme in NavigationScheme::ALL {
                             ui.radio_value(&mut state.navigation_scheme, scheme, scheme.label());
                         }
                         ui.add_space(6.0);

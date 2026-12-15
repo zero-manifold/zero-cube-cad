@@ -25,6 +25,14 @@ pub enum AppCommand {
     Redo,
     SaveProject,
     OpenProject,
+    RollLeft15,
+    RollRight15,
+    SketchLine,
+    SketchRect,
+    SketchCircle,
+    SketchArc,
+    ExitSketch,
+    BenchmarkBracketStep,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -36,6 +44,18 @@ pub struct CommandDef {
 }
 
 pub const COMMANDS: &[CommandDef] = &[
+    CommandDef {
+        id: AppCommand::RollLeft15,
+        title: "Camera: Roll Left 15 deg",
+        shortcut: "Alt+Left",
+        category: "Camera",
+    },
+    CommandDef {
+        id: AppCommand::RollRight15,
+        title: "Camera: Roll Right 15 deg",
+        shortcut: "Alt+Right",
+        category: "Camera",
+    },
     CommandDef {
         id: AppCommand::ViewIso,
         title: "View: Isometric",
@@ -161,6 +181,12 @@ pub const COMMANDS: &[CommandDef] = &[
         title: "File: Open .zcc",
         shortcut: "Ctrl+O",
         category: "File",
+    },
+    CommandDef {
+        id: AppCommand::BenchmarkBracketStep,
+        title: "Benchmark: Bracket 60x40x8 + STEP Export",
+        shortcut: "",
+        category: "Benchmark",
     },
 ];
 

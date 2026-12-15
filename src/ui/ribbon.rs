@@ -2,15 +2,19 @@
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 
+use crate::camera::OrbitCamera;
 use crate::icons::{draw_tool_icon, ToolIconKind};
 use crate::preferences::{LayoutPreset, PreferencesTab};
+use crate::sketch_ui::SketchState;
 use crate::theme::{ThemeMode, ThemeTokens};
 
-use super::{MaterialKind, PrimitiveKind, UiActions, UiState, WorkspaceKind};
+use super::{PrimitiveKind, RenderEnvPreset, TopWorkspace, UiActions, UiState, WorkspaceKind};
 
 pub fn draw_top_chrome(
     ctx: &egui::Context,
     state: &mut UiState,
+    sketch: &mut SketchState,
+    camera: &mut OrbitCamera,
     tokens: ThemeTokens,
     core_status: &str,
     actions: &mut UiActions,
@@ -35,6 +39,15 @@ pub fn draw_top_chrome(
                 ui.separator();
 
                 ui.menu_button("File", |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Archivo:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut state.project_path)
+                                .desired_width(110.0)
+                                .hint_text("Part1.zcc"),
+                        );
+                    });
+                    ui.separator();
                     if ui.button("Save .zcc  (Ctrl+S)").clicked() {
                         actions.save_requested = true;
                         ui.close_menu();
@@ -162,7 +175,51 @@ pub fn draw_top_chrome(
                     ui.label("T: Toolbar | N: Properties | Ctrl+,: Preferences");
                 });
 
+                ui.add_space(12.0);
+
+                let active_top = TopWorkspace::from_workspace(state.workspace);
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel)
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .show(ui, |ui| {
+                        for top in TopWorkspace::ALL {
+                            let selected = active_top == top;
+                            let text = if selected {
+                                RichText::new(top.label())
+                                    .strong()
+                                    .color(tokens.accent_bright)
+                            } else {
+                                RichText::new(top.label()).color(tokens.text_dim)
+                            };
+                            if ui.selectable_label(selected, text).clicked() && !selected {
+                                state.workspace = top.default_workspace();
+                            }
+                        }
+                    });
+
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .small_button("Zen")
+                        .on_hover_text("Zen Mode (F12)")
+                        .clicked()
+                    {
+                        state.zen_mode = true;
+                    }
+                    let theme_lbl = if state.theme_mode.is_dark() {
+                        "Light"
+                    } else {
+                        "Dark"
+                    };
+                    if ui.small_button(theme_lbl).clicked() {
+                        state.theme_mode = if state.theme_mode.is_dark() {
+                            ThemeMode::Light
+                        } else {
+                            ThemeMode::Dark
+                        };
+                        actions.theme_changed = true;
+                    }
                     if ui
                         .small_button(format!("UI: {}", state.layout_preset.code()))
                         .on_hover_text("Cambiar perfil de interfaz (Edit -> Preferences)")
@@ -170,88 +227,6 @@ pub fn draw_top_chrome(
                     {
                         state.prefs_tab = PreferencesTab::Layout;
                         state.show_preferences = true;
-                    }
-                });
-            });
-        });
-
-    // 1. Quick Access & Engineering Bar
-    egui::TopBottomPanel::top("quick_access_bar")
-        .frame(
-            egui::Frame::NONE
-                .fill(tokens.bg_title)
-                .inner_margin(egui::Margin::symmetric(10, 4))
-                .stroke(Stroke::new(1.0_f32, tokens.border)),
-        )
-        .show(ctx, |ui| {
-            if state.workspace == WorkspaceKind::Mesh {
-                draw_mesh_ribbon_groups(ui, state, tokens, actions);
-                return;
-            }
-            ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(state.can_undo, egui::Button::new("Undo"))
-                    .on_hover_text("Ctrl+Z")
-                    .clicked()
-                {
-                    actions.undo_requested = true;
-                }
-                if ui
-                    .add_enabled(state.can_redo, egui::Button::new("Redo"))
-                    .on_hover_text("Ctrl+Y")
-                    .clicked()
-                {
-                    actions.redo_requested = true;
-                }
-                ui.separator();
-
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.project_path)
-                        .desired_width(92.0)
-                        .hint_text("Part1.zcc"),
-                );
-                if ui.button("Save").on_hover_text("Ctrl+S (.zcc)").clicked() {
-                    actions.save_requested = true;
-                }
-                if ui.button("Open").on_hover_text("Ctrl+O (.zcc)").clicked() {
-                    actions.load_requested = true;
-                }
-                ui.separator();
-
-                egui::ComboBox::from_id_salt("material_combo")
-                    .selected_text(state.material.label())
-                    .width(125.0)
-                    .show_ui(ui, |ui| {
-                        for mat in [
-                            MaterialKind::Aluminum6061,
-                            MaterialKind::PlaMatte,
-                            MaterialKind::Steel1045,
-                        ] {
-                            ui.selectable_value(&mut state.material, mat, mat.label());
-                        }
-                    });
-
-                let _ = ui.button(
-                    RichText::new("fx")
-                        .italics()
-                        .strong()
-                        .color(tokens.accent_bright),
-                );
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Zen (F12)").clicked() {
-                        state.zen_mode = true;
-                    }
-                    let theme_lbl = match state.theme_mode {
-                        ThemeMode::Dark => "Light",
-                        ThemeMode::Light => "Dark",
-                    };
-                    if ui.button(theme_lbl).clicked() {
-                        state.theme_mode = match state.theme_mode {
-                            ThemeMode::Dark => ThemeMode::Light,
-                            ThemeMode::Light => ThemeMode::Dark,
-                        };
-                        actions.theme_changed = true;
                     }
                     ui.label(
                         RichText::new(core_status)
@@ -263,29 +238,38 @@ pub fn draw_top_chrome(
         });
 
     if state.layout_preset == LayoutPreset::Sw3d {
-        draw_ribbon_bar(ctx, state, tokens, actions);
+        draw_ribbon_bar(ctx, state, sketch, camera, tokens, actions);
         draw_workspace_tabs(ctx, state, tokens);
     } else if matches!(state.layout_preset, LayoutPreset::B3d | LayoutPreset::Os3d) {
         draw_workspace_tabs(ctx, state, tokens);
     } else {
         draw_workspace_tabs(ctx, state, tokens);
-        draw_ribbon_bar(ctx, state, tokens, actions);
+        draw_ribbon_bar(ctx, state, sketch, camera, tokens, actions);
     }
 }
 
 fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTokens) {
+    let active_top = TopWorkspace::from_workspace(state.workspace);
+    let subs = active_top.sub_workspaces();
+    if subs.len() <= 1 {
+        return;
+    }
     egui::TopBottomPanel::top("workspace_tabs")
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_panel)
-                .inner_margin(egui::Margin::symmetric(8, 3))
+                .inner_margin(egui::Margin::symmetric(8, 2))
                 .stroke(Stroke::new(1.0_f32, tokens.border)),
         )
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for ws in WorkspaceKind::ALL {
+                ui.label(RichText::new("Ámbito:").small().color(tokens.text_dim));
+                for &ws in subs {
                     let selected = state.workspace == ws;
-                    if ui.selectable_label(selected, ws.label()).clicked() {
+                    if ui
+                        .selectable_label(selected, RichText::new(ws.label()).small())
+                        .clicked()
+                    {
                         state.workspace = ws;
                     }
                 }
@@ -296,120 +280,264 @@ fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTo
 fn draw_ribbon_bar(
     ctx: &egui::Context,
     state: &mut UiState,
+    sketch: &mut SketchState,
+    camera: &mut OrbitCamera,
     tokens: ThemeTokens,
     actions: &mut UiActions,
 ) {
-    // 3. Hierarchical Ribbon (Big Buttons + Compact Stacks)
+    // 3. Hierarchical Responsive Ribbon (Scrollable on small monitors, workspace-aware)
     egui::TopBottomPanel::top("ribbon_bar")
         .frame(
             egui::Frame::NONE
-                .fill(tokens.bg_ribbon)
-                .inner_margin(egui::Margin::symmetric(10, 6))
-                .stroke(Stroke::new(1.0_f32, tokens.border)),
+                .fill(tokens.bg_viewport)
+                .inner_margin(egui::Margin::symmetric(8, 5)),
         )
         .show(ctx, |ui| {
-            if state.workspace == WorkspaceKind::Mesh {
-                draw_mesh_ribbon_groups(ui, state, tokens, actions);
-                return;
-            }
             ui.horizontal(|ui| {
-                // Group: Sketch
-                ribbon_group(ui, "Sketch", tokens, |ui| {
-                    if icon_ribbon_btn(
-                        ui,
-                        "2D Sketch",
-                        ToolIconKind::Sketch2D,
-                        state.workspace == WorkspaceKind::Sketch,
-                        tokens,
-                    ) {
-                        state.workspace = WorkspaceKind::Sketch;
-                    }
-                });
+                let ag_fill = if state.show_agentic {
+                    tokens.accent.gamma_multiply(0.32)
+                } else {
+                    tokens.accent.gamma_multiply(0.14)
+                };
+                let ag_btn =
+                    egui::Button::new(RichText::new("Agentic").strong().color(Color32::WHITE))
+                        .fill(ag_fill)
+                        .stroke(Stroke::new(1.5_f32, tokens.accent))
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .min_size(egui::vec2(78.0, 56.0));
+                if ui
+                    .add(ag_btn)
+                    .on_hover_text("Asistente Agentic transversal (independiente de workspaces)")
+                    .clicked()
+                {
+                    state.show_agentic = !state.show_agentic;
+                }
+                ui.add_space(6.0);
 
-                // Group: Create
-                ribbon_group(ui, "Create", tokens, |ui| {
-                    if icon_ribbon_btn(
-                        ui,
-                        "Extrude",
-                        ToolIconKind::Extrude,
-                        state.feature_op_open,
-                        tokens,
-                    ) {
-                        actions.open_extrude = true;
-                    }
-                    ui.vertical(|ui| {
-                        for kind in PrimitiveKind::ALL {
-                            let selected =
-                                state.primitive == kind && state.active_entity_id.is_some();
-                            if ui.selectable_label(selected, kind.short_label()).clicked() {
-                                state.primitive = kind;
-                                state.active_entity_id = Some(1);
-                                state.show_properties = true;
-                                actions.rebuild_active = true;
-                            }
-                        }
+                egui::Frame::NONE
+                    .fill(tokens.bg_ribbon)
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(10, 5))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .show(ui, |ui| {
+                        egui::ScrollArea::horizontal()
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| match state.workspace {
+                                    WorkspaceKind::Sketch => {
+                                        super::ribbon_sketch::draw_sketch_ribbon(
+                                            ui, state, sketch, camera, tokens, actions,
+                                        );
+                                    }
+                                    WorkspaceKind::Surfaces => {
+                                        ribbon_group(ui, "Superficies", tokens, |ui| {
+                                            if ui.button("Torus").clicked() {
+                                                actions.create_torus = true;
+                                            }
+                                            if ui.button("B-Spline").clicked() {
+                                                actions.create_bspline_patch = true;
+                                            }
+                                            if ui.button("SSI Check").clicked() {
+                                                actions.run_ssi = true;
+                                            }
+                                        });
+                                        ribbon_group(ui, "Create", tokens, |ui| {
+                                            if icon_ribbon_btn(
+                                                ui,
+                                                "Extrude",
+                                                ToolIconKind::Extrude,
+                                                state.feature_op_open,
+                                                tokens,
+                                            ) {
+                                                actions.open_extrude = true;
+                                            }
+                                            if icon_ribbon_btn(
+                                                ui,
+                                                "Revolve",
+                                                ToolIconKind::Revolve,
+                                                state.feature_op_open,
+                                                tokens,
+                                            ) {
+                                                actions.open_revolve = true;
+                                            }
+                                        });
+                                    }
+                                    WorkspaceKind::Am => {
+                                        ribbon_group(ui, "Additive (AM)", tokens, |ui| {
+                                            let _ = icon_ribbon_btn(
+                                                ui,
+                                                "Slice B-Rep",
+                                                ToolIconKind::SliceAm,
+                                                true,
+                                                tokens,
+                                            );
+                                            ui.vertical(|ui| {
+                                                if ui.small_button("DFM Check").clicked() {
+                                                    actions.check_printability = true;
+                                                }
+                                                if ui.small_button("Field Lattice").clicked() {
+                                                    actions.apply_field_lattice = true;
+                                                }
+                                                if ui.small_button("STL Out").clicked() {
+                                                    actions.export_stl = true;
+                                                }
+                                                if ui.small_button("3MF Out").clicked() {
+                                                    actions.export_3mf = true;
+                                                }
+                                            });
+                                        });
+                                    }
+                                    WorkspaceKind::Assembly => {
+                                        ribbon_group(ui, "Ensamblaje & Mates", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                if ui.button("+ Insertar Parte Activa").clicked() {
+                                                    actions.assembly_insert = true;
+                                                }
+                                                if ui.button("STEP Out").clicked() {
+                                                    actions.export_step = true;
+                                                }
+                                                if ui.button("STEP In").clicked() {
+                                                    actions.import_step = true;
+                                                }
+                                            });
+                                        });
+                                    }
+                                    WorkspaceKind::Drawing => {
+                                        ribbon_group(ui, "Drawing & Export", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                if ui.button("HLR 2D").clicked() {
+                                                    actions.project_hlr = true;
+                                                }
+                                                if ui.button("STEP Out").clicked() {
+                                                    actions.export_step = true;
+                                                }
+                                                if ui.button("STEP In").clicked() {
+                                                    actions.import_step = true;
+                                                }
+                                            });
+                                        });
+                                    }
+                                    WorkspaceKind::Render => {
+                                        ribbon_group(ui, "Motor PBR Tiempo Real", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.label("Entorno:");
+                                                for env in RenderEnvPreset::ALL {
+                                                    ui.selectable_value(
+                                                        &mut state.render_settings.env_preset,
+                                                        env,
+                                                        env.label(),
+                                                    );
+                                                }
+                                            });
+                                        });
+                                        ribbon_group(ui, "Superficie & Luz", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.add(
+                                                    egui::DragValue::new(
+                                                        &mut state.render_settings.metallic,
+                                                    )
+                                                    .range(0.0..=1.0)
+                                                    .speed(0.02)
+                                                    .prefix("Metálico: "),
+                                                );
+                                                ui.add(
+                                                    egui::DragValue::new(
+                                                        &mut state.render_settings.roughness,
+                                                    )
+                                                    .range(0.05..=1.0)
+                                                    .speed(0.02)
+                                                    .prefix("Rugosidad: "),
+                                                );
+                                                ui.add(
+                                                    egui::DragValue::new(
+                                                        &mut state.render_settings.exposure,
+                                                    )
+                                                    .range(0.3..=2.5)
+                                                    .speed(0.05)
+                                                    .prefix("Exp: "),
+                                                );
+                                                ui.add(
+                                                    egui::DragValue::new(
+                                                        &mut state.render_settings.ao_strength,
+                                                    )
+                                                    .range(0.0..=1.0)
+                                                    .speed(0.02)
+                                                    .prefix("AO: "),
+                                                );
+                                                ui.add(
+                                                    egui::DragValue::new(
+                                                        &mut state.render_settings.rim_strength,
+                                                    )
+                                                    .range(0.0..=1.0)
+                                                    .speed(0.02)
+                                                    .prefix("Rim: "),
+                                                );
+                                                ui.checkbox(
+                                                    &mut state.render_settings.show_edges,
+                                                    "Aristas",
+                                                );
+                                                ui.checkbox(
+                                                    &mut state.render_settings.show_grid,
+                                                    "Grilla",
+                                                );
+                                            });
+                                        });
+                                    }
+                                    WorkspaceKind::Simulation => {
+                                        ribbon_group(
+                                            ui,
+                                            "Simulación & Validación",
+                                            tokens,
+                                            |ui| {
+                                                ui.horizontal(|ui| {
+                                                    if ui.button("DFM Check").clicked() {
+                                                        actions.check_printability = true;
+                                                    }
+                                                    ui.add_enabled(
+                                                        false,
+                                                        egui::Button::new("Cargas (Previsto)"),
+                                                    );
+                                                    ui.add_enabled(
+                                                        false,
+                                                        egui::Button::new(
+                                                            "Restricciones (Previsto)",
+                                                        ),
+                                                    );
+                                                });
+                                            },
+                                        );
+                                    }
+                                    WorkspaceKind::Animation => {
+                                        ribbon_group(ui, "Animación & Movimiento", tokens, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.add_enabled(
+                                                    false,
+                                                    egui::Button::new(
+                                                        "Vista Explosionada (Previsto)",
+                                                    ),
+                                                );
+                                                ui.add_enabled(
+                                                    false,
+                                                    egui::Button::new(
+                                                        "Estudio Movimiento (Previsto)",
+                                                    ),
+                                                );
+                                            });
+                                        });
+                                    }
+                                    _ => {
+                                        super::ribbon_model3d::draw_model3d_ribbon(
+                                            ui, state, tokens, actions,
+                                        );
+                                    }
+                                });
+                            });
                     });
-                    if icon_ribbon_btn(
-                        ui,
-                        "Revolve",
-                        ToolIconKind::Revolve,
-                        state.feature_op_open,
-                        tokens,
-                    ) {
-                        actions.open_revolve = true;
-                    }
-                    ui.vertical(|ui| {
-                        let _ = ui.small_button("Sweep");
-                        let _ = ui.small_button("Loft");
-                        let _ = ui.small_button("Coil");
-                    });
-                    ui.vertical(|ui| {
-                        let _ = ui.small_button("Hole");
-                        let _ = ui.small_button("Slot");
-                        let _ = ui.small_button("Rib");
-                    });
-                });
-
-                // Group: Modify
-                ribbon_group(ui, "Modify", tokens, |ui| {
-                    let _ = icon_ribbon_btn(ui, "Fillet", ToolIconKind::Fillet, false, tokens);
-                    ui.vertical(|ui| {
-                        let _ = ui.small_button("Chamfer");
-                        let _ = ui.small_button("Shell");
-                        let _ = ui.small_button("Boolean");
-                    });
-                });
-
-                // Group: Work Features
-                ribbon_group(ui, "Work Features", tokens, |ui| {
-                    let _ = icon_ribbon_btn(ui, "Plane", ToolIconKind::Plane, false, tokens);
-                    ui.vertical(|ui| {
-                        let _ = ui.small_button("Axis");
-                        let _ = ui.small_button("Point");
-                        let _ = ui.small_button("UCS");
-                    });
-                });
-
-                // Group: Additive (AM)
-                ribbon_group(ui, "Additive (AM)", tokens, |ui| {
-                    let _ = icon_ribbon_btn(
-                        ui,
-                        "Slice B-Rep",
-                        ToolIconKind::SliceAm,
-                        state.workspace == WorkspaceKind::Am,
-                        tokens,
-                    );
-                    ui.vertical(|ui| {
-                        let _ = ui.small_button("Gyroid Infill");
-                        let _ = ui.small_button("Supports");
-                        let _ = ui.small_button("G-Code");
-                    });
-                });
             });
         });
 }
 
-fn ribbon_group(
+pub(super) fn ribbon_group(
     ui: &mut egui::Ui,
     title: &str,
     tokens: ThemeTokens,
@@ -422,14 +550,14 @@ fn ribbon_group(
     ui.separator();
 }
 
-fn icon_ribbon_btn(
+pub(super) fn icon_ribbon_btn(
     ui: &mut egui::Ui,
     label: &str,
     kind: ToolIconKind,
     active: bool,
     tokens: ThemeTokens,
 ) -> bool {
-    let size = egui::vec2(66.0, 52.0);
+    let size = egui::vec2(74.0, 54.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let fill = if active {
@@ -458,100 +586,24 @@ fn icon_ribbon_btn(
             Pos2::new(rect.center().x, rect.top() + 17.0),
             egui::vec2(26.0, 26.0),
         );
-        draw_tool_icon(ui.painter(), icon_rect, kind, tokens.accent_bright);
+        let icon_color = if active || response.hovered() {
+            tokens.accent_bright
+        } else {
+            tokens.text_dim
+        };
+        let label_color = if active || response.hovered() {
+            tokens.text
+        } else {
+            tokens.text_dim
+        };
+        draw_tool_icon(ui.painter(), icon_rect, kind, icon_color);
         ui.painter().text(
             Pos2::new(rect.center().x, rect.bottom() - 10.0),
             egui::Align2::CENTER_CENTER,
             label,
             egui::FontId::proportional(10.5),
-            tokens.text,
+            label_color,
         );
     }
     response.clicked()
-}
-
-fn draw_mesh_ribbon_groups(
-    ui: &mut egui::Ui,
-    state: &mut UiState,
-    tokens: ThemeTokens,
-    actions: &mut UiActions,
-) {
-    use crate::mesh_ws::{MeshDatumPlane, MeshOpKind, MeshPayload};
-
-    ui.horizontal(|ui| {
-        ribbon_group(ui, "Import Mesh", tokens, |ui| {
-            ui.vertical(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.mesh_ws.import_path)
-                        .hint_text("path/to/model.stl or .obj")
-                        .desired_width(180.0),
-                );
-                ui.horizontal(|ui| {
-                    if ui.small_button("Import STL/OBJ").clicked() {
-                        actions.import_mesh_requested = true;
-                    }
-                    if ui.small_button("Sample Cube").clicked() {
-                        state
-                            .mesh_ws
-                            .load_payload("SampleCube", MeshPayload::sample_box(16.0, 16.0, 16.0));
-                        state.show_properties = true;
-                        actions.rebuild_mesh_requested = true;
-                    }
-                });
-            });
-        });
-
-        let has_mesh = state.mesh_ws.source_mesh.is_some();
-        ribbon_group(ui, "Transform & Datum", tokens, |ui| {
-            ui.add_enabled_ui(has_mesh, |ui| {
-                ui.vertical(|ui| {
-                    if ui.small_button("Move / Scale").clicked() {
-                        actions.add_mesh_op = Some(MeshOpKind::Transform {
-                            translate: [10.0, 0.0, 0.0],
-                            rotate_deg: [0.0, 0.0, 0.0],
-                            scale: 1.0,
-                        });
-                    }
-                    if ui.small_button("Mirror (YZ Datum)").clicked() {
-                        actions.add_mesh_op = Some(MeshOpKind::Mirror {
-                            plane: MeshDatumPlane::YZ,
-                            keep_original: true,
-                        });
-                    }
-                });
-            });
-        });
-
-        ribbon_group(ui, "Pattern", tokens, |ui| {
-            ui.add_enabled_ui(has_mesh, |ui| {
-                ui.vertical(|ui| {
-                    if ui.small_button("Linear Pattern").clicked() {
-                        actions.add_mesh_op = Some(MeshOpKind::PatternLinear {
-                            direction: [1.0, 0.0, 0.0],
-                            count: 3,
-                            spacing: 24.0,
-                        });
-                    }
-                    if ui.small_button("Circular Pattern").clicked() {
-                        actions.add_mesh_op = Some(MeshOpKind::PatternCircular {
-                            axis: [0.0, 0.0, 1.0],
-                            count: 4,
-                            angle_deg: 360.0,
-                        });
-                    }
-                });
-            });
-        });
-
-        ribbon_group(ui, "Repair", tokens, |ui| {
-            ui.add_enabled_ui(has_mesh, |ui| {
-                if ui.small_button("Weld & Clean").clicked() {
-                    actions.add_mesh_op = Some(MeshOpKind::Clean {
-                        weld_tol: 1e-4,
-                        flip_normals: false,
-                    });
-                }
-            });
-        });
-    });
 }

@@ -1,13 +1,20 @@
 //! Decoupled core backend abstraction (`trait CoreBackend`) and Sidecar IPC client.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{BufRead, BufReader, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::process::{Child, ChildStdin, ChildStdout, Command as ProcessCommand, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
 use thiserror::Error;
 
-use crate::protocol::{Command, CoreError, CorePayload, Outcome, Request, Response};
+use crate::protocol::{Command, CoreError, CorePayload};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::protocol::{Outcome, Request, Response};
 
 #[derive(Debug, Error)]
 pub enum BackendError {
@@ -31,6 +38,7 @@ pub trait CoreBackend {
 }
 
 /// Sidecar process backend communicating with `zc-server` over newline-delimited JSON.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct SidecarBackend {
     _child: Child,
     stdin: ChildStdin,
@@ -38,6 +46,7 @@ pub struct SidecarBackend {
     next_id: u64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl SidecarBackend {
     pub fn spawn(binary_path: &Path) -> Result<Self, BackendError> {
         let mut cmd = ProcessCommand::new(binary_path);
@@ -107,6 +116,7 @@ impl SidecarBackend {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl CoreBackend for SidecarBackend {
     fn execute(&mut self, command: Command) -> Result<BackendReply, BackendError> {
         let id = self.next_id;
@@ -134,12 +144,90 @@ impl CoreBackend for SidecarBackend {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub struct SidecarBackend;
+
+#[cfg(target_arch = "wasm32")]
+impl SidecarBackend {
+    pub fn discover_binary() -> Option<()> {
+        Some(())
+    }
+
+    pub fn spawn(_: &()) -> Result<Self, BackendError> {
+        Ok(Self)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl CoreBackend for SidecarBackend {
+    fn execute(&mut self, command: Command) -> Result<BackendReply, BackendError> {
+        let payload = match command {
+            Command::Ping => CorePayload::Pong {
+                core_version: "0.2.0-web".to_string(),
+                protocol_version: crate::protocol::PROTOCOL_VERSION.to_string(),
+            },
+            Command::CreateBox {
+                width,
+                height,
+                depth,
+            } => CorePayload::Mesh(crate::feature_ghost::build_extrude_ghost(
+                &[
+                    [-(width as f32) * 0.5, -(height as f32) * 0.5],
+                    [(width as f32) * 0.5, -(height as f32) * 0.5],
+                    [(width as f32) * 0.5, (height as f32) * 0.5],
+                    [-(width as f32) * 0.5, (height as f32) * 0.5],
+                ],
+                depth,
+                crate::feature_op::ExtrudeDir::Positive,
+            )),
+            Command::ExtrudeProfile {
+                points,
+                distance,
+                symmetric,
+                ..
+            } => {
+                let pts: Vec<[f32; 2]> =
+                    points.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+                let dir = if symmetric {
+                    crate::feature_op::ExtrudeDir::Symmetric
+                } else {
+                    crate::feature_op::ExtrudeDir::Positive
+                };
+                CorePayload::Mesh(crate::feature_ghost::build_extrude_ghost(
+                    &pts, distance, dir,
+                ))
+            }
+            Command::RevolveProfile {
+                points,
+                angle_radians,
+                ..
+            } => {
+                let pts: Vec<[f32; 2]> =
+                    points.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+                CorePayload::Mesh(crate::feature_ghost::build_revolve_ghost(
+                    &pts,
+                    angle_radians.to_degrees(),
+                ))
+            }
+            _ => {
+                return Err(BackendError::Spawn(
+                    "Operación avanzada requiere servidor remoto o build nativa".to_string(),
+                ));
+            }
+        };
+        Ok(BackendReply {
+            payload,
+            roundtrip: Duration::from_millis(1),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::protocol::PROTOCOL_VERSION;
 
     #[test]
     fn protocol_version_constant_matches() {
-        assert_eq!(PROTOCOL_VERSION, "0.1");
+        assert_eq!(PROTOCOL_VERSION, "0.2");
     }
 }

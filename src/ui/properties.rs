@@ -17,172 +17,121 @@ pub fn draw_properties_panel(
         return;
     }
 
-    if state.workspace == super::WorkspaceKind::Mesh {
-        if let Some(op_id) = state.mesh_ws.selected_op_id {
-            if let Some(op) = state.mesh_ws.ops.iter_mut().find(|o| o.id == op_id) {
-                let mut mesh_changed = false;
-                egui::Window::new(format!("Mesh Op — {}", op.name))
-                    .default_pos([250.0, 158.0])
-                    .default_width(265.0)
-                    .resizable(false)
-                    .collapsible(true)
-                    .show(ctx, |ui| {
-                        use crate::mesh_ws::{MeshDatumPlane, MeshOpKind};
-                        mesh_changed |= ui
-                            .checkbox(&mut op.enabled, "Enabled (Depsgraph)")
-                            .changed();
-                        ui.separator();
-                        match &mut op.kind {
-                            MeshOpKind::Import {
-                                source_name,
-                                triangles,
-                            } => {
-                                ui.label(format!("Source: {source_name}"));
-                                ui.label(format!("Triangles: {triangles}"));
-                            }
-                            MeshOpKind::Transform {
-                                translate,
-                                rotate_deg,
-                                scale,
-                            } => {
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(&mut translate[0])
-                                            .prefix("Tx: ")
-                                            .speed(0.5),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(&mut translate[1])
-                                            .prefix("Ty: ")
-                                            .speed(0.5),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(&mut translate[2])
-                                            .prefix("Tz: ")
-                                            .speed(0.5),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(&mut rotate_deg[2])
-                                            .prefix("Rz°: ")
-                                            .speed(1.0),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(scale)
-                                            .prefix("Scale: ")
-                                            .speed(0.05)
-                                            .range(0.01..=100.0),
-                                    )
-                                    .changed();
-                            }
-                            MeshOpKind::Mirror {
-                                plane,
-                                keep_original,
-                            } => {
-                                ui.horizontal(|ui| {
-                                    for p in
-                                        [MeshDatumPlane::XY, MeshDatumPlane::XZ, MeshDatumPlane::YZ]
-                                    {
-                                        if ui.selectable_label(*plane == p, p.label()).clicked() {
-                                            *plane = p;
-                                            mesh_changed = true;
-                                        }
-                                    }
-                                });
-                                mesh_changed |=
-                                    ui.checkbox(keep_original, "Keep original").changed();
-                            }
-                            MeshOpKind::PatternLinear {
-                                direction,
-                                count,
-                                spacing,
-                            } => {
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(count).prefix("Count: ").range(1..=64),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(spacing)
-                                            .prefix("Spacing: ")
-                                            .speed(0.5),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(&mut direction[0])
-                                            .prefix("Dx: ")
-                                            .speed(0.1),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(&mut direction[1])
-                                            .prefix("Dy: ")
-                                            .speed(0.1),
-                                    )
-                                    .changed();
-                            }
-                            MeshOpKind::PatternCircular {
-                                count, angle_deg, ..
-                            } => {
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(count).prefix("Count: ").range(1..=64),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(angle_deg)
-                                            .prefix("Angle°: ")
-                                            .speed(1.0)
-                                            .range(1.0..=360.0),
-                                    )
-                                    .changed();
-                            }
-                            MeshOpKind::Clean {
-                                weld_tol,
-                                flip_normals,
-                            } => {
-                                mesh_changed |= ui
-                                    .add(
-                                        egui::DragValue::new(weld_tol)
-                                            .prefix("Weld tol: ")
-                                            .speed(0.0001)
-                                            .range(1e-6..=1.0),
-                                    )
-                                    .changed();
-                                mesh_changed |= ui.checkbox(flip_normals, "Flip normals").changed();
-                            }
+    let screen = ctx.screen_rect();
+    let right_x = (screen.right() - 270.0).max(screen.left() + 220.0);
+    let feat_y = (screen.bottom() - 250.0).max(screen.top() + 180.0);
+    let node_name = state.primitive.node_name();
+    if let Some(sel_id) = state.timeline.selected_id {
+        if let Some(feat) = state.timeline.features.iter_mut().find(|f| f.id == sel_id) {
+            let mut tl_changed = false;
+            egui::Window::new(format!("Feature History — {}", feat.name))
+                .default_pos([right_x, feat_y])
+                .default_width(255.0)
+                .resizable(false)
+                .collapsible(true)
+                .show(ctx, |ui| {
+                    use crate::timeline::TimelineFeatureKind;
+                    tl_changed |= ui.checkbox(&mut feat.suppressed, "Suppressed").changed();
+                    ui.separator();
+                    match &mut feat.kind {
+                        TimelineFeatureKind::Sketch {
+                            plane,
+                            width,
+                            height,
+                        } => {
+                            ui.label(format!("Plane: {plane}"));
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(width)
+                                        .prefix("Width: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(height)
+                                        .prefix("Height: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
                         }
-                    });
-                if mesh_changed {
-                    actions.rebuild_mesh_requested = true;
-                }
-                return;
+                        TimelineFeatureKind::Extrude {
+                            distance,
+                            symmetric,
+                        } => {
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(distance)
+                                        .prefix("Distance: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui.checkbox(symmetric, "Symmetric").changed();
+                        }
+                        TimelineFeatureKind::Revolve { angle_deg } => {
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(angle_deg)
+                                        .prefix("Angle°: ")
+                                        .speed(1.0)
+                                        .range(1.0..=360.0),
+                                )
+                                .changed();
+                        }
+                        TimelineFeatureKind::Primitive {
+                            width,
+                            height,
+                            depth,
+                            ..
+                        } => {
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(width)
+                                        .prefix("W: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(height)
+                                        .prefix("H: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                            tl_changed |= ui
+                                .add(
+                                    egui::DragValue::new(depth)
+                                        .prefix("D: ")
+                                        .speed(0.5)
+                                        .range(0.1..=5000.0),
+                                )
+                                .changed();
+                        }
+                    }
+                });
+            if tl_changed {
+                actions.timeline_changed = true;
             }
         }
     }
-
-    let node_name = state.primitive.node_name();
     egui::Window::new(format!("Properties — {node_name}"))
-        .default_pos([250.0, 158.0])
+        .default_pos([right_x, 158.0])
         .default_width(255.0)
         .resizable(false)
         .collapsible(true)
         .show(ctx, |ui| {
             ui.label(
-                RichText::new(format!("{node_name} > Feature F1"))
-                    .small()
-                    .color(tokens.accent_bright),
+                RichText::new(format!(
+                    "{node_name} > Feature F1 ({})",
+                    state.unit_system.format_length(state.width)
+                ))
+                .small()
+                .color(tokens.accent_bright),
             );
             ui.separator();
 

@@ -4,8 +4,11 @@ mod browser;
 mod overlays;
 mod properties;
 mod ribbon;
+mod ribbon_export;
+mod ribbon_model3d;
+mod ribbon_sketch;
 
-pub use browser::draw_model_browser;
+pub use browser::{draw_agentic_dock, draw_model_browser};
 pub use overlays::{
     draw_bottom_timeline, draw_radial_pie_menu, draw_t_toolbar, draw_viewport_overlays,
 };
@@ -14,15 +17,154 @@ pub use ribbon::draw_top_chrome;
 
 use serde::{Deserialize, Serialize};
 
-use crate::mesh_ws::{MeshOpKind, MeshWorkspaceState};
-use crate::preferences::{LayoutPreset, NavigationScheme, PreferencesTab};
+use crate::navigation::{NavigationScheme, UnitSystem};
+use crate::preferences::{LayoutPreset, PreferencesTab};
 use crate::theme::ThemeMode;
+use crate::timeline::TimelineState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopWorkspace {
+    Design,
+    Assembly,
+    Drawing,
+    Render,
+    Simulation,
+    Animation,
+    Manufacturing,
+}
+
+impl TopWorkspace {
+    pub const ALL: [Self; 7] = [
+        Self::Design,
+        Self::Assembly,
+        Self::Drawing,
+        Self::Render,
+        Self::Simulation,
+        Self::Animation,
+        Self::Manufacturing,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Design => "Diseño",
+            Self::Assembly => "Ensamble",
+            Self::Drawing => "Dibujo",
+            Self::Render => "Render",
+            Self::Simulation => "Simulación",
+            Self::Animation => "Animación",
+            Self::Manufacturing => "Fabricación",
+        }
+    }
+
+    pub fn from_workspace(ws: WorkspaceKind) -> Self {
+        match ws {
+            WorkspaceKind::Assembly => Self::Assembly,
+            WorkspaceKind::Drawing => Self::Drawing,
+            WorkspaceKind::Render => Self::Render,
+            WorkspaceKind::Simulation => Self::Simulation,
+            WorkspaceKind::Animation => Self::Animation,
+            WorkspaceKind::Am | WorkspaceKind::Cam | WorkspaceKind::Electrical => {
+                Self::Manufacturing
+            }
+            WorkspaceKind::Sketch
+            | WorkspaceKind::Model3D
+            | WorkspaceKind::Surfaces
+            | WorkspaceKind::SheetMetal
+            | WorkspaceKind::StructuresWeld
+            | WorkspaceKind::Mesh => Self::Design,
+        }
+    }
+
+    pub fn sub_workspaces(self) -> &'static [WorkspaceKind] {
+        match self {
+            Self::Design => &[
+                WorkspaceKind::Model3D,
+                WorkspaceKind::Sketch,
+                WorkspaceKind::Surfaces,
+                WorkspaceKind::SheetMetal,
+                WorkspaceKind::StructuresWeld,
+                WorkspaceKind::Mesh,
+            ],
+            Self::Assembly => &[WorkspaceKind::Assembly],
+            Self::Drawing => &[WorkspaceKind::Drawing],
+            Self::Render => &[WorkspaceKind::Render],
+            Self::Simulation => &[WorkspaceKind::Simulation],
+            Self::Animation => &[WorkspaceKind::Animation],
+            Self::Manufacturing => &[
+                WorkspaceKind::Am,
+                WorkspaceKind::Cam,
+                WorkspaceKind::Electrical,
+            ],
+        }
+    }
+
+    pub fn default_workspace(self) -> WorkspaceKind {
+        self.sub_workspaces()[0]
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderEnvPreset {
+    Studio,
+    Outdoor,
+    Darkroom,
+    Warm,
+}
+
+impl RenderEnvPreset {
+    pub const ALL: [Self; 4] = [Self::Studio, Self::Outdoor, Self::Darkroom, Self::Warm];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Studio => "Estudio",
+            Self::Outdoor => "Exterior",
+            Self::Darkroom => "Oscuro",
+            Self::Warm => "Cálido",
+        }
+    }
+
+    pub fn env_rgb(self) -> [f32; 3] {
+        match self {
+            Self::Studio => [0.88, 0.92, 0.98],
+            Self::Outdoor => [0.72, 0.86, 1.00],
+            Self::Darkroom => [0.38, 0.42, 0.52],
+            Self::Warm => [1.00, 0.86, 0.70],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RenderSettings {
+    pub exposure: f32,
+    pub metallic: f32,
+    pub roughness: f32,
+    pub ao_strength: f32,
+    pub rim_strength: f32,
+    pub env_preset: RenderEnvPreset,
+    pub show_edges: bool,
+    pub show_grid: bool,
+}
+
+impl Default for RenderSettings {
+    fn default() -> Self {
+        Self {
+            exposure: 1.05,
+            metallic: 0.35,
+            roughness: 0.32,
+            ao_strength: 0.35,
+            rim_strength: 0.40,
+            env_preset: RenderEnvPreset::Studio,
+            show_edges: false,
+            show_grid: true,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceKind {
-    Agentic,
     Sketch,
     Model3D,
+    Assembly,
     Surfaces,
     SheetMetal,
     StructuresWeld,
@@ -32,38 +174,27 @@ pub enum WorkspaceKind {
     Electrical,
     Drawing,
     Render,
+    Simulation,
+    Animation,
 }
 
 impl WorkspaceKind {
-    pub const ALL: [Self; 12] = [
-        Self::Agentic,
-        Self::Sketch,
-        Self::Model3D,
-        Self::Surfaces,
-        Self::SheetMetal,
-        Self::StructuresWeld,
-        Self::Mesh,
-        Self::Am,
-        Self::Cam,
-        Self::Electrical,
-        Self::Drawing,
-        Self::Render,
-    ];
-
     pub fn label(self) -> &'static str {
         match self {
-            Self::Agentic => "Agentic",
             Self::Sketch => "Croquis",
-            Self::Model3D => "Operaciones",
+            Self::Model3D => "Sólido",
+            Self::Assembly => "Ensamblaje",
             Self::Surfaces => "Superficies",
             Self::SheetMetal => "Chapa",
             Self::StructuresWeld => "Estructuras",
-            Self::Mesh => "Mesh",
+            Self::Mesh => "Malla",
             Self::Am => "AM (3D Print)",
             Self::Cam => "CAM",
             Self::Electrical => "Electrical",
-            Self::Drawing => "Drawing",
+            Self::Drawing => "Dibujo",
             Self::Render => "Render",
+            Self::Simulation => "Simulación",
+            Self::Animation => "Animación",
         }
     }
 }
@@ -81,6 +212,15 @@ impl MaterialKind {
             Self::Aluminum6061 => "Aluminum 6061",
             Self::PlaMatte => "PLA Matte (AM)",
             Self::Steel1045 => "Steel 1045",
+        }
+    }
+
+    /// Viewport `[r, g, b, specular_strength]` material shading parameters (`F57`).
+    pub fn viewport_color(self) -> [f32; 4] {
+        match self {
+            Self::Aluminum6061 => [0.76, 0.80, 0.85, 0.45],
+            Self::PlaMatte => [0.22, 0.68, 0.92, 0.08],
+            Self::Steel1045 => [0.50, 0.53, 0.58, 0.65],
         }
     }
 }
@@ -142,13 +282,31 @@ pub struct UiState {
     pub show_timeline: bool,
     pub language: String,
     pub units: String,
+    pub unit_system: UnitSystem,
     pub navigation_scheme: NavigationScheme,
     pub invert_zoom: bool,
+    pub ui_scale: f32,
+    pub accent_follows_tab: bool,
     pub agentic_auto_validate_am: bool,
     pub autosave_enabled: bool,
     pub active_entity_id: Option<u64>,
     pub feature_op_open: bool,
-    pub mesh_ws: MeshWorkspaceState,
+    pub timeline: TimelineState,
+    pub picked_label: Option<String>,
+    pub selected_edge_index: Option<usize>,
+    pub chamfer_distance: f64,
+    pub chamfer_angle: f64,
+    pub fillet_radius: f64,
+    pub shell_thickness: f64,
+    pub pattern_count: u32,
+    pub pattern_spacing: f64,
+    pub pattern_circular: bool,
+    pub show_origin: bool,
+    pub show_agentic: bool,
+    pub agentic_prompt: String,
+    pub agentic_active_tool: usize,
+    pub agentic_logs: Vec<String>,
+    pub render_settings: RenderSettings,
 }
 
 impl Default for UiState {
@@ -158,7 +316,7 @@ impl Default for UiState {
             material: MaterialKind::Aluminum6061,
             theme_mode: ThemeMode::Dark,
             zen_mode: false,
-            show_properties: true,
+            show_properties: false,
             tree_filter: String::new(),
             primitive: PrimitiveKind::Box,
             width: 20.0,
@@ -180,13 +338,34 @@ impl Default for UiState {
             show_timeline: true,
             language: "Español".to_string(),
             units: "mm".to_string(),
-            navigation_scheme: NavigationScheme::ClassicCad,
+            unit_system: UnitSystem::Mmgs,
+            navigation_scheme: NavigationScheme::Cad,
             invert_zoom: false,
+            ui_scale: 1.0,
+            accent_follows_tab: true,
             agentic_auto_validate_am: true,
             autosave_enabled: false,
-            active_entity_id: Some(1),
+            active_entity_id: None,
             feature_op_open: false,
-            mesh_ws: MeshWorkspaceState::default(),
+            timeline: TimelineState::default(),
+            picked_label: None,
+            selected_edge_index: None,
+            chamfer_distance: 2.0,
+            chamfer_angle: 45.0,
+            fillet_radius: 2.0,
+            shell_thickness: 1.5,
+            pattern_count: 3,
+            pattern_spacing: 25.0,
+            pattern_circular: false,
+            show_origin: true,
+            show_agentic: false,
+            agentic_prompt: String::new(),
+            agentic_active_tool: 1,
+            agentic_logs: vec![
+                "> zc_mcp ready (proto 0.2)".to_string(),
+                "< esperando instrucciones...".to_string(),
+            ],
+            render_settings: RenderSettings::default(),
         }
     }
 }
@@ -201,7 +380,21 @@ pub struct UiActions {
     pub open_extrude: bool,
     pub open_revolve: bool,
     pub delete_entity: bool,
-    pub import_mesh_requested: bool,
-    pub rebuild_mesh_requested: bool,
-    pub add_mesh_op: Option<MeshOpKind>,
+    pub timeline_changed: bool,
+    pub apply_chamfer: bool,
+    pub apply_fillet: bool,
+    pub apply_shell: bool,
+    pub apply_pattern: bool,
+    pub export_step: bool,
+    pub import_step: bool,
+    pub export_stl: bool,
+    pub export_3mf: bool,
+    pub apply_field_lattice: bool,
+    pub project_hlr: bool,
+    pub check_printability: bool,
+    pub create_torus: bool,
+    pub create_bspline_patch: bool,
+    pub run_ssi: bool,
+    pub finish_sketch: bool,
+    pub assembly_insert: bool,
 }
