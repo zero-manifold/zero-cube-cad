@@ -413,6 +413,7 @@ pub struct UiActions {
     pub measure_solid: bool,
     pub sheet_unfold: bool,
     pub build_frame: bool,
+    pub slice_brep: bool,
     pub analyze_draft: bool,
     pub generate_gcode: bool,
     pub export_dxf: bool,

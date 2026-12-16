@@ -431,14 +431,16 @@ fn draw_f3d_model3d_ribbon(
 
     // Group: ADDITIVE (AM)
     ribbon_group(ui, "ADDITIVE", tokens, |ui| {
-        let _ = icon_only_ribbon_btn(
+        if icon_only_ribbon_btn(
             ui,
             "Slice B-Rep (AM)",
             ToolIconKind::SliceAm,
             state.workspace == WorkspaceKind::Am,
             tokens,
             state.icon_style,
-        );
+        ) {
+            actions.slice_brep = true;
+        }
         if icon_only_ribbon_btn(
             ui,
             "G-Code",
