@@ -1,4 +1,4 @@
-//! Blender-style right-side split dock for `LayoutPreset::B3d` (Outliner top + vertical Ámbito icon rail & ops bottom).
+//! Viewport-first right-side split dock for `LayoutPreset::B3d` (Outliner top + vertical Ámbito icon rail & ops bottom).
 
 use eframe::egui::{self, Color32, Rect, RichText, Stroke};
 
