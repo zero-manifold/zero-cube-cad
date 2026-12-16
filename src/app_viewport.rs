@@ -136,8 +136,10 @@ impl ZeroCubeApp {
                 {
                     let awaiting = self.ui_state.workspace == WorkspaceKind::Sketch
                         && self.sketch.awaiting_plane;
+                    let vp_painter = ui.painter_at(rect);
                     if let Some(pl) = draw_reference_planes_3d(
                         ctx,
+                        &vp_painter,
                         rect,
                         &self.camera,
                         awaiting,

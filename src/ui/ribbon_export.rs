@@ -1,61 +1,99 @@
-//! Export, Field Lattice, HLR 2D, and DFM Check ribbon group.
+//! Inspect, Export, and Validation Ribbon group (`INSPECT & EXPORT`).
 
 use eframe::egui;
 
-use super::ribbon::ribbon_group;
-use super::UiActions;
+use super::ribbon::{icon_only_ribbon_btn, ribbon_group};
+use super::{UiActions, UiState};
+use crate::icons::ToolIconKind;
 use crate::theme::ThemeTokens;
 
 pub(super) fn draw_export_check_group(
     ui: &mut egui::Ui,
+    state: &UiState,
     actions: &mut UiActions,
     tokens: ThemeTokens,
 ) {
-    ribbon_group(ui, "Export & Check", tokens, |ui| {
-        ui.vertical(|ui| {
-            ui.horizontal(|ui| {
-                if ui.small_button("STEP Out").clicked() {
-                    actions.export_step = true;
-                }
-                if ui.small_button("STEP In").clicked() {
-                    actions.import_step = true;
-                }
-                if ui.small_button("STL Out").clicked() {
-                    actions.export_stl = true;
-                }
-                if ui.small_button("3MF Out").clicked() {
-                    actions.export_3mf = true;
-                }
-                if ui.small_button("DXF Out").clicked() {
-                    actions.export_dxf = true;
-                }
-            });
-            ui.horizontal(|ui| {
-                if ui.small_button("Field Lattice").clicked() {
-                    actions.apply_field_lattice = true;
-                }
-                if ui.small_button("HLR 2D").clicked() {
-                    actions.project_hlr = true;
-                }
-                if ui.small_button("DFM Check").clicked() {
-                    actions.check_printability = true;
-                }
-                if ui.small_button("Measure").clicked() {
-                    actions.measure_solid = true;
-                }
-                if ui.small_button("Draft").clicked() {
-                    actions.analyze_draft = true;
-                }
-                if ui.small_button("Torus").clicked() {
-                    actions.create_torus = true;
-                }
-                if ui.small_button("B-Spline").clicked() {
-                    actions.create_bspline_patch = true;
-                }
-                if ui.small_button("SSI Check").clicked() {
-                    actions.run_ssi = true;
-                }
-            });
+    ribbon_group(ui, "INSPECT & EXPORT", tokens, |ui| {
+        if icon_only_ribbon_btn(
+            ui,
+            "Measure",
+            ToolIconKind::Measure,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.measure_solid = true;
+        }
+        if icon_only_ribbon_btn(
+            ui,
+            "HLR 2D",
+            ToolIconKind::Hlr2d,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.project_hlr = true;
+        }
+        if icon_only_ribbon_btn(
+            ui,
+            "DFM Check",
+            ToolIconKind::DfmCheck,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.check_printability = true;
+        }
+        if icon_only_ribbon_btn(
+            ui,
+            "Export STEP",
+            ToolIconKind::ExportStep,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.export_step = true;
+        }
+        if icon_only_ribbon_btn(
+            ui,
+            "Export STL",
+            ToolIconKind::ExportStl,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.export_stl = true;
+        }
+        ui.menu_button("▾", |ui| {
+            if ui.button("STEP In").clicked() {
+                actions.import_step = true;
+                ui.close_menu();
+            }
+            if ui.button("3MF Out").clicked() {
+                actions.export_3mf = true;
+                ui.close_menu();
+            }
+            if ui.button("DXF Out").clicked() {
+                actions.export_dxf = true;
+                ui.close_menu();
+            }
+            ui.separator();
+            if ui.button("Draft Analysis").clicked() {
+                actions.analyze_draft = true;
+                ui.close_menu();
+            }
+            if ui.button("Field Lattice").clicked() {
+                actions.apply_field_lattice = true;
+                ui.close_menu();
+            }
+            if ui.button("B-Spline Patch").clicked() {
+                actions.create_bspline_patch = true;
+                ui.close_menu();
+            }
+            if ui.button("SSI Check").clicked() {
+                actions.run_ssi = true;
+                ui.close_menu();
+            }
         });
     });
 }

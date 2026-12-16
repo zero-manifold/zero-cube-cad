@@ -225,6 +225,12 @@ pub(crate) fn dispatch_ribbon_ipc(
             depth: ui_state.depth,
             view: "front".to_string(),
         })
+    } else if actions.slice_brep {
+        Some(Command::SliceBrep {
+            layer_height_mm: 0.2,
+            nozzle_dia_mm: 0.4,
+            wall_count: 2,
+        })
     } else {
         None
     };
@@ -347,6 +353,17 @@ pub(crate) fn dispatch_ribbon_ipc(
                                     Some(format!("Exportado {path} ({} B)", content.len()));
                                 out.clear_error = true;
                             }
+                        }
+                        CorePayload::AmSliceSummary {
+                            total_layers,
+                            total_arcs,
+                            z_min,
+                            z_max,
+                        } => {
+                            ui_state.picked_label = Some(format!(
+                                "AM Slice: {total_layers} capas | {total_arcs} arcos G2/G3 | Z [{z_min:.1}..{z_max:.1}]"
+                            ));
+                            out.clear_error = true;
                         }
                         _ => {}
                     }

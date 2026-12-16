@@ -250,9 +250,7 @@ pub fn draw_top_chrome(
     if state.layout_preset == LayoutPreset::Sw3d {
         draw_ribbon_bar(ctx, state, sketch, camera, tokens, actions);
         draw_workspace_tabs(ctx, state, tokens);
-    } else if matches!(state.layout_preset, LayoutPreset::B3d | LayoutPreset::Os3d) {
-        draw_workspace_tabs(ctx, state, tokens);
-    } else {
+    } else if state.layout_preset != LayoutPreset::B3d {
         draw_workspace_tabs(ctx, state, tokens);
         draw_ribbon_bar(ctx, state, sketch, camera, tokens, actions);
     }

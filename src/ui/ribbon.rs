@@ -4,6 +4,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 
 use crate::camera::OrbitCamera;
 use crate::icons::{draw_tool_icon_styled, IconStyle, ToolIconKind};
+use crate::preferences::LayoutPreset;
 use crate::sketch_ui::SketchState;
 use crate::theme::ThemeTokens;
 
@@ -17,12 +18,22 @@ pub(super) fn draw_ribbon_bar(
     tokens: ThemeTokens,
     actions: &mut UiActions,
 ) {
+    let is_os3d = state.layout_preset == LayoutPreset::Os3d;
+    let panel_max_h = if is_os3d { 52.0 } else { 98.0 };
+    let scroll_max_h = if is_os3d { 40.0 } else { 84.0 };
+    let ag_min = if is_os3d {
+        egui::vec2(64.0, 30.0)
+    } else {
+        egui::vec2(78.0, 56.0)
+    };
+
     // 3. Hierarchical Responsive Ribbon (Scrollable on small monitors, workspace-aware)
     egui::TopBottomPanel::top("ribbon_bar")
+        .max_height(panel_max_h)
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_viewport)
-                .inner_margin(egui::Margin::symmetric(8, 5)),
+                .inner_margin(egui::Margin::symmetric(8, 4)),
         )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -36,7 +47,7 @@ pub(super) fn draw_ribbon_bar(
                         .fill(ag_fill)
                         .stroke(Stroke::new(1.5_f32, tokens.accent))
                         .corner_radius(egui::CornerRadius::same(8))
-                        .min_size(egui::vec2(78.0, 56.0));
+                        .min_size(ag_min);
                 if ui
                     .add(ag_btn)
                     .on_hover_text("Asistente Agentic transversal (independiente de workspaces)")
@@ -54,6 +65,7 @@ pub(super) fn draw_ribbon_bar(
                     .show(ui, |ui| {
                         egui::ScrollArea::horizontal()
                             .auto_shrink([false, true])
+                            .max_height(scroll_max_h)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| match state.workspace {
                                     WorkspaceKind::Sketch => {
@@ -314,11 +326,64 @@ pub(super) fn ribbon_group(
     tokens: ThemeTokens,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.vertical(|ui| {
+    let group_res = ui.vertical(|ui| {
         ui.horizontal(add_contents);
-        ui.label(RichText::new(title).size(10.0).color(tokens.text_dim));
+        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+            ui.label(RichText::new(title).size(10.0).color(tokens.text_dim));
+        });
     });
-    ui.separator();
+    let sep_h = group_res.response.rect.height().clamp(44.0, 74.0);
+    let (sep_rect, _) = ui.allocate_exact_size(egui::vec2(6.0, sep_h), egui::Sense::hover());
+    if ui.is_rect_visible(sep_rect) {
+        ui.painter().vline(
+            sep_rect.center().x,
+            sep_rect.y_range(),
+            Stroke::new(1.0_f32, tokens.border),
+        );
+    }
+}
+
+pub(super) fn icon_only_ribbon_btn(
+    ui: &mut egui::Ui,
+    tooltip: &str,
+    kind: ToolIconKind,
+    active: bool,
+    tokens: ThemeTokens,
+    icon_style: IconStyle,
+) -> bool {
+    let size = egui::vec2(38.0, 42.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let fill = if active {
+            tokens.accent.gamma_multiply(0.28)
+        } else if response.hovered() {
+            tokens.bg_prop
+        } else {
+            Color32::TRANSPARENT
+        };
+        let border = if active {
+            Stroke::new(1.0_f32, tokens.accent)
+        } else if response.hovered() {
+            Stroke::new(1.0_f32, tokens.border)
+        } else {
+            Stroke::NONE
+        };
+        ui.painter().rect(
+            rect,
+            egui::CornerRadius::same(4),
+            fill,
+            border,
+            egui::StrokeKind::Inside,
+        );
+        let icon_rect = Rect::from_center_size(rect.center(), egui::vec2(26.0, 26.0));
+        let icon_color = if active || response.hovered() {
+            tokens.accent_bright
+        } else {
+            tokens.text_dim
+        };
+        draw_tool_icon_styled(ui.painter(), icon_rect, kind, icon_color, icon_style);
+    }
+    response.on_hover_text(tooltip).clicked()
 }
 
 pub(super) fn icon_ribbon_btn_styled(
@@ -329,7 +394,7 @@ pub(super) fn icon_ribbon_btn_styled(
     tokens: ThemeTokens,
     icon_style: IconStyle,
 ) -> bool {
-    let size = egui::vec2(74.0, 54.0);
+    let size = egui::vec2(58.0, 48.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let fill = if active {

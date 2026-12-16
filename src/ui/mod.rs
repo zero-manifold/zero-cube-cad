@@ -1,12 +1,14 @@
 //! Parametric CAD UI chrome for `zero-cube-cad` (`F11-F20`).
 
 mod agentic_dock;
+mod b3d_dock;
 mod browser;
 mod overlays;
 mod properties;
 mod ribbon;
 mod ribbon_export;
 mod ribbon_model3d;
+mod ribbon_presets;
 mod ribbon_sketch;
 mod top_chrome;
 
@@ -411,6 +413,7 @@ pub struct UiActions {
     pub measure_solid: bool,
     pub sheet_unfold: bool,
     pub build_frame: bool,
+    pub slice_brep: bool,
     pub analyze_draft: bool,
     pub generate_gcode: bool,
     pub export_dxf: bool,

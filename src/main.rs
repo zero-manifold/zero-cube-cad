@@ -17,11 +17,14 @@ mod feature_op;
 mod feature_panel;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod icon_styles;
 mod icons;
+mod icons_cad;
 mod ipc_dispatch;
 mod navigation;
 mod picking;
 mod preferences;
+mod presets;
 mod protocol;
 mod sketch_canvas;
 mod sketch_ops_ui;
@@ -30,6 +33,7 @@ mod sketch_ui;
 mod theme;
 mod timeline;
 mod ui;
+mod viewcube;
 mod viewport;
 mod viewport_callback;
 
@@ -44,7 +48,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ZeroCubeCAD")
-            .with_inner_size([1360.0, 820.0]),
+            .with_inner_size([1360.0, 820.0])
+            .with_maximized(true),
         depth_buffer: 32,
         ..Default::default()
     };

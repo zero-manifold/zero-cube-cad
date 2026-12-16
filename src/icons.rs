@@ -1,106 +1,11 @@
-//! Procedural vector isometric tool icons and interactive 3D ViewCube (`F20`).
+//! Procedural vector isometric tool icons (`F20`).
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke, Vec2};
-use serde::{Deserialize, Serialize};
 
-use crate::camera::OrbitCamera;
-use crate::commands::AppCommand;
+pub use crate::icon_styles::IconStyle;
+pub use crate::viewcube::draw_viewcube;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum IconStyle {
-    #[default]
-    ZeroCube,
-    In3d,
-    Sw3d,
-    F3d,
-    Os3d,
-    Nx3d,
-    B3d,
-}
-
-impl IconStyle {
-    pub const ALL: [Self; 7] = [
-        Self::ZeroCube,
-        Self::In3d,
-        Self::Sw3d,
-        Self::F3d,
-        Self::Os3d,
-        Self::Nx3d,
-        Self::B3d,
-    ];
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::ZeroCube => "ZeroCube",
-            Self::In3d => "In3D",
-            Self::Sw3d => "SW3D",
-            Self::F3d => "F3D",
-            Self::Os3d => "OS3D",
-            Self::Nx3d => "NX3D",
-            Self::B3d => "B3D",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::ZeroCube => "ZeroCube — Isometric",
-            Self::In3d => "In3D — Ribbon",
-            Self::Sw3d => "SW3D — Classic",
-            Self::F3d => "F3D — Minimal",
-            Self::Os3d => "OS3D — Monochrome",
-            Self::Nx3d => "NX3D — Technical",
-            Self::B3d => "B3D — Flat",
-        }
-    }
-
-    pub fn colors(self, default_accent: Color32) -> (Color32, Color32, Color32, f32) {
-        match self {
-            Self::ZeroCube => (
-                Color32::from_rgb(205, 214, 226),
-                Color32::from_rgb(130, 145, 165),
-                default_accent,
-                1.0,
-            ),
-            Self::In3d => (
-                Color32::from_rgb(220, 230, 245),
-                Color32::from_rgb(107, 143, 212),
-                Color32::from_rgb(74, 127, 212),
-                1.0,
-            ),
-            Self::Sw3d => (
-                Color32::from_rgb(241, 245, 249),
-                Color32::from_rgb(148, 163, 184),
-                Color32::from_rgb(91, 164, 229),
-                1.05,
-            ),
-            Self::F3d => (
-                Color32::from_rgb(226, 232, 240),
-                Color32::from_rgb(148, 163, 184),
-                Color32::from_rgb(74, 144, 217),
-                0.95,
-            ),
-            Self::Os3d => (
-                Color32::from_rgb(229, 231, 235),
-                Color32::from_rgb(107, 114, 128),
-                Color32::from_rgb(156, 163, 175),
-                1.1,
-            ),
-            Self::Nx3d => (
-                Color32::from_rgb(226, 232, 240),
-                Color32::from_rgb(100, 116, 139),
-                Color32::from_rgb(249, 115, 22),
-                0.95,
-            ),
-            Self::B3d => (
-                Color32::from_rgb(243, 244, 246),
-                Color32::from_rgb(156, 163, 175),
-                Color32::from_rgb(249, 115, 22),
-                1.15,
-            ),
-        }
-    }
-}
-
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolIconKind {
     Sketch2D,
@@ -117,6 +22,27 @@ pub enum ToolIconKind {
     Pattern,
     Plane,
     SliceAm,
+    BoxPrim,
+    CylinderPrim,
+    SpherePrim,
+    ConePrim,
+    TorusPrim,
+    Axis,
+    Point,
+    Ucs,
+    Measure,
+    DraftAnalysis,
+    Hlr2d,
+    DfmCheck,
+    FieldLattice,
+    ExportStep,
+    ImportStep,
+    ExportStl,
+    Export3mf,
+    ExportDxf,
+    BSplinePatch,
+    SsiCheck,
+    GCode,
 }
 
 /// Draws a crisp two-tone isometric vector CAD icon inside `rect`.
@@ -125,7 +51,7 @@ pub fn draw_tool_icon(painter: &egui::Painter, rect: Rect, kind: ToolIconKind, a
 }
 
 /// Draws a filled, shaded 3D isometric prism centered around `c`.
-fn draw_iso_prism(
+pub(crate) fn draw_iso_prism(
     painter: &egui::Painter,
     c: Pos2,
     size: [f32; 3],
@@ -556,144 +482,8 @@ pub fn draw_tool_icon_styled(
                 );
             }
         }
-    }
-}
-
-/// Interactive 3D ViewCube drawn from the active [`OrbitCamera`] orientation.
-pub fn draw_viewcube(ui: &mut egui::Ui, rect: Rect, camera: &OrbitCamera) -> Option<AppCommand> {
-    let painter = ui.painter_at(rect);
-    let center = rect.center();
-    let scale = rect.width().min(rect.height()) * 0.27;
-
-    let eye = camera.eye();
-    let forward = (camera.target - eye).normalize_or_zero();
-    let right = forward.cross(glam::Vec3::Z).normalize_or_zero();
-    let up = right.cross(forward).normalize_or_zero();
-
-    let project = |v: glam::Vec3| -> (Pos2, f32) {
-        let sx = v.dot(right) * scale;
-        let sy = -v.dot(up) * scale;
-        let depth = v.dot(forward);
-        (Pos2::new(center.x + sx, center.y + sy), depth)
-    };
-
-    let faces: [([glam::Vec3; 4], glam::Vec3, &str, AppCommand); 6] = [
-        (
-            [
-                glam::Vec3::new(-1.0, -1.0, 1.0),
-                glam::Vec3::new(1.0, -1.0, 1.0),
-                glam::Vec3::new(1.0, 1.0, 1.0),
-                glam::Vec3::new(-1.0, 1.0, 1.0),
-            ],
-            glam::Vec3::Z,
-            "TOP",
-            AppCommand::ViewTop,
-        ),
-        (
-            [
-                glam::Vec3::new(-1.0, 1.0, -1.0),
-                glam::Vec3::new(1.0, 1.0, -1.0),
-                glam::Vec3::new(1.0, -1.0, -1.0),
-                glam::Vec3::new(-1.0, -1.0, -1.0),
-            ],
-            -glam::Vec3::Z,
-            "BOT",
-            AppCommand::ViewIso,
-        ),
-        (
-            [
-                glam::Vec3::new(-1.0, -1.0, -1.0),
-                glam::Vec3::new(1.0, -1.0, -1.0),
-                glam::Vec3::new(1.0, -1.0, 1.0),
-                glam::Vec3::new(-1.0, -1.0, 1.0),
-            ],
-            -glam::Vec3::Y,
-            "FRT",
-            AppCommand::ViewFront,
-        ),
-        (
-            [
-                glam::Vec3::new(1.0, 1.0, -1.0),
-                glam::Vec3::new(-1.0, 1.0, -1.0),
-                glam::Vec3::new(-1.0, 1.0, 1.0),
-                glam::Vec3::new(1.0, 1.0, 1.0),
-            ],
-            glam::Vec3::Y,
-            "BCK",
-            AppCommand::ViewBack,
-        ),
-        (
-            [
-                glam::Vec3::new(1.0, -1.0, -1.0),
-                glam::Vec3::new(1.0, 1.0, -1.0),
-                glam::Vec3::new(1.0, 1.0, 1.0),
-                glam::Vec3::new(1.0, -1.0, 1.0),
-            ],
-            glam::Vec3::X,
-            "RGT",
-            AppCommand::ViewRight,
-        ),
-        (
-            [
-                glam::Vec3::new(-1.0, 1.0, -1.0),
-                glam::Vec3::new(-1.0, -1.0, -1.0),
-                glam::Vec3::new(-1.0, -1.0, 1.0),
-                glam::Vec3::new(-1.0, 1.0, 1.0),
-            ],
-            -glam::Vec3::X,
-            "LFT",
-            AppCommand::ViewLeft,
-        ),
-    ];
-
-    let pointer = ui.ctx().pointer_hover_pos();
-    let clicked = ui.ctx().input(|i| i.pointer.primary_clicked());
-    let mut result = None;
-
-    let mut visible: Vec<(f32, [Pos2; 4], &str, AppCommand)> = faces
-        .into_iter()
-        .filter(|(_, n, _, _)| n.dot(forward) < -0.05)
-        .map(|(pts, n, lbl, cmd)| {
-            let projected = [
-                project(pts[0]).0,
-                project(pts[1]).0,
-                project(pts[2]).0,
-                project(pts[3]).0,
-            ];
-            (n.dot(forward), projected, lbl, cmd)
-        })
-        .collect();
-
-    visible.sort_by(|a, b| b.0.total_cmp(&a.0));
-
-    for (facing, poly, lbl, cmd) in visible {
-        let face_center = Pos2::new(
-            (poly[0].x + poly[1].x + poly[2].x + poly[3].x) * 0.25,
-            (poly[0].y + poly[1].y + poly[2].y + poly[3].y) * 0.25,
-        );
-        let hovered = pointer.is_some_and(|p| p.distance(face_center) < scale * 0.85);
-        let shade = (185.0 + (-facing) * 55.0).clamp(150.0, 240.0) as u8;
-        let fill = if hovered {
-            Color32::from_rgb(56, 189, 248)
-        } else {
-            Color32::from_rgb(shade, shade.saturating_add(4), shade.saturating_add(10))
-        };
-        painter.add(egui::Shape::convex_polygon(
-            poly.to_vec(),
-            fill,
-            Stroke::new(1.2_f32, Color32::from_rgb(75, 85, 102)),
-        ));
-        painter.text(
-            face_center,
-            egui::Align2::CENTER_CENTER,
-            lbl,
-            egui::FontId::proportional(9.5),
-            Color32::from_rgb(20, 26, 36),
-        );
-        if hovered && clicked {
-            result = Some(cmd);
+        other => {
+            crate::icons_cad::draw_extra_icon(painter, rect, other, base, dim, accent, outline, sw);
         }
     }
-
-    result
 }

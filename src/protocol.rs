@@ -255,6 +255,11 @@ pub enum Command {
         depth: f64,
         view: String,
     },
+    SliceBrep {
+        layer_height_mm: f64,
+        nozzle_dia_mm: f64,
+        wall_count: u8,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -346,6 +351,12 @@ pub enum CorePayload {
     TextOutput {
         format: String,
         content: String,
+    },
+    AmSliceSummary {
+        total_layers: usize,
+        total_arcs: usize,
+        z_min: f64,
+        z_max: f64,
     },
 }
 

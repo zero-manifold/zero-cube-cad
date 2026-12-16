@@ -130,6 +130,131 @@ pub fn draw_t_toolbar(
         return;
     }
 
+    // F3D: sleek centered floating navigation/display pill at bottom of viewport
+    if state.layout_preset == LayoutPreset::F3d {
+        egui::Area::new(egui::Id::new("f3d_bottom_nav_bar"))
+            .fixed_pos(Pos2::new(
+                (rect.center().x - 138.0).max(rect.left() + 12.0),
+                rect.bottom() - 40.0,
+            ))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(8, 4))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let _ = ui.small_button("Orbit").on_hover_text("Orbit (MMB)");
+                            let _ = ui.small_button("Look").on_hover_text("Look At");
+                            let _ = ui.small_button("Pan").on_hover_text("Pan (Shift+MMB)");
+                            let _ = ui.small_button("Zoom").on_hover_text("Zoom (Wheel)");
+                            let _ = ui.small_button("Fit").on_hover_text("Zoom Fit (ISO)");
+                            ui.separator();
+                            let _ = ui.small_button("Grid").on_hover_text("Grid & Snaps");
+                            if ui
+                                .selectable_label(state.show_properties, "Props")
+                                .on_hover_text("Toggle Properties (N)")
+                                .clicked()
+                            {
+                                state.show_properties = !state.show_properties;
+                            }
+                        });
+                    });
+            });
+        return;
+    }
+
+    // OS3D: right-side vertical tool rail (no left Tools box)
+    if state.layout_preset == LayoutPreset::Os3d {
+        egui::Area::new(egui::Id::new("os3d_right_rail"))
+            .fixed_pos(Pos2::new(rect.right() - 40.0, rect.center().y - 70.0))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::same(4))
+                    .show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            if ui
+                                .selectable_label(state.show_properties, "Prp")
+                                .on_hover_text("Properties (N)")
+                                .clicked()
+                            {
+                                state.show_properties = !state.show_properties;
+                            }
+                            if ui.small_button("Ms").on_hover_text("Measure").clicked() {
+                                actions.measure_solid = true;
+                            }
+                            if ui.small_button("2D").on_hover_text("HLR 2D").clicked() {
+                                actions.project_hlr = true;
+                            }
+                            if ui.small_button("DFM").on_hover_text("DFM Check").clicked() {
+                                actions.check_printability = true;
+                            }
+                            if ui
+                                .small_button("STP")
+                                .on_hover_text("Export STEP")
+                                .clicked()
+                            {
+                                actions.export_step = true;
+                            }
+                        });
+                    });
+            });
+        return;
+    }
+
+    // SW3D: Heads-Up View Bar centered at top + compact right-side Task Pane rail
+    if state.layout_preset == LayoutPreset::Sw3d {
+        egui::Area::new(egui::Id::new("sw3d_headsup_bar"))
+            .fixed_pos(Pos2::new(
+                (rect.center().x - 110.0).max(rect.left() + 70.0),
+                rect.top() + 10.0,
+            ))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::symmetric(8, 3))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let _ = ui.small_button("Fit");
+                            let _ = ui.small_button("Section");
+                            let _ = ui.small_button("Shaded");
+                            if ui.small_button("Props").clicked() {
+                                state.show_properties = !state.show_properties;
+                            }
+                        });
+                    });
+            });
+        egui::Area::new(egui::Id::new("sw3d_task_pane_rail"))
+            .fixed_pos(Pos2::new(rect.right() - 36.0, rect.top() + 108.0))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::same(4))
+                    .show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            let _ = ui.small_button("Lib").on_hover_text("Design Library");
+                            let _ = ui.small_button("Mat").on_hover_text("Appearances");
+                            if ui
+                                .selectable_label(state.show_properties, "Prp")
+                                .on_hover_text("Custom Properties")
+                                .clicked()
+                            {
+                                state.show_properties = !state.show_properties;
+                            }
+                        });
+                    });
+            });
+        return;
+    }
+
     egui::Area::new(egui::Id::new("viewport_t_toolbar"))
         .fixed_pos(Pos2::new(rect.left() + 10.0, rect.top() + 12.0))
         .show(ctx, |ui| {
@@ -167,32 +292,6 @@ pub fn draw_t_toolbar(
                     });
                 });
         });
-
-    // Heads-up View Bar centered at top of viewport when SW3D preset is active
-    if state.layout_preset == LayoutPreset::Sw3d {
-        egui::Area::new(egui::Id::new("sw3d_headsup_bar"))
-            .fixed_pos(Pos2::new(
-                (rect.center().x - 110.0).max(rect.left() + 70.0),
-                rect.top() + 10.0,
-            ))
-            .show(ctx, |ui| {
-                egui::Frame::NONE
-                    .fill(tokens.bg_panel.gamma_multiply(0.92))
-                    .stroke(Stroke::new(1.0_f32, tokens.border))
-                    .corner_radius(4.0)
-                    .inner_margin(egui::Margin::symmetric(8, 3))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let _ = ui.small_button("Fit");
-                            let _ = ui.small_button("Section");
-                            let _ = ui.small_button("Shaded");
-                            if ui.small_button("Props").clicked() {
-                                state.show_properties = !state.show_properties;
-                            }
-                        });
-                    });
-            });
-    }
 }
 
 pub fn draw_viewport_overlays(
