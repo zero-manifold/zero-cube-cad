@@ -57,6 +57,11 @@ pub fn draw_preferences_window(
         .default_size([640.0, 420.0])
         .resizable(true)
         .collapsible(false)
+        .frame(
+            egui::Frame::window(&ctx.style())
+                .fill(tokens.bg_panel)
+                .stroke(egui::Stroke::new(1.0_f32, tokens.border)),
+        )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Buscar:").small().color(tokens.text_dim));

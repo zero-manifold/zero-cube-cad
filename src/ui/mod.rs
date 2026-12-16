@@ -1,12 +1,14 @@
 //! Parametric CAD UI chrome for `zero-cube-cad` (`F11-F20`).
 
 mod agentic_dock;
+mod b3d_dock;
 mod browser;
 mod overlays;
 mod properties;
 mod ribbon;
 mod ribbon_export;
 mod ribbon_model3d;
+mod ribbon_presets;
 mod ribbon_sketch;
 mod top_chrome;
 

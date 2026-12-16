@@ -9,7 +9,7 @@ use crate::theme::ThemeTokens;
 use super::ribbon::{icon_only_ribbon_btn, icon_ribbon_btn_styled, ribbon_group};
 use super::{PrimitiveKind, UiActions, UiState, WorkspaceKind};
 
-fn select_primitive(state: &mut UiState, actions: &mut UiActions, kind: PrimitiveKind) {
+pub(super) fn select_primitive(state: &mut UiState, actions: &mut UiActions, kind: PrimitiveKind) {
     state.primitive = kind;
     state.active_entity_id = Some(1);
     state.show_properties = true;
@@ -22,11 +22,16 @@ pub(super) fn draw_model3d_ribbon(
     tokens: ThemeTokens,
     actions: &mut UiActions,
 ) {
-    if state.layout_preset == LayoutPreset::F3d {
-        draw_f3d_model3d_ribbon(ui, state, tokens, actions);
-        return;
+    match state.layout_preset {
+        LayoutPreset::F3d => draw_f3d_model3d_ribbon(ui, state, tokens, actions),
+        LayoutPreset::Os3d => {
+            super::ribbon_presets::draw_os3d_model3d_ribbon(ui, state, tokens, actions)
+        }
+        LayoutPreset::Sw3d => {
+            super::ribbon_presets::draw_sw3d_model3d_ribbon(ui, state, tokens, actions)
+        }
+        _ => draw_classic_model3d_ribbon(ui, state, tokens, actions),
     }
-    draw_classic_model3d_ribbon(ui, state, tokens, actions);
 }
 
 fn draw_classic_model3d_ribbon(

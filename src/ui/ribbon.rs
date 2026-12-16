@@ -4,6 +4,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 
 use crate::camera::OrbitCamera;
 use crate::icons::{draw_tool_icon_styled, IconStyle, ToolIconKind};
+use crate::preferences::LayoutPreset;
 use crate::sketch_ui::SketchState;
 use crate::theme::ThemeTokens;
 
@@ -17,13 +18,22 @@ pub(super) fn draw_ribbon_bar(
     tokens: ThemeTokens,
     actions: &mut UiActions,
 ) {
+    let is_os3d = state.layout_preset == LayoutPreset::Os3d;
+    let panel_max_h = if is_os3d { 52.0 } else { 98.0 };
+    let scroll_max_h = if is_os3d { 40.0 } else { 84.0 };
+    let ag_min = if is_os3d {
+        egui::vec2(64.0, 30.0)
+    } else {
+        egui::vec2(78.0, 56.0)
+    };
+
     // 3. Hierarchical Responsive Ribbon (Scrollable on small monitors, workspace-aware)
     egui::TopBottomPanel::top("ribbon_bar")
-        .max_height(98.0)
+        .max_height(panel_max_h)
         .frame(
             egui::Frame::NONE
                 .fill(tokens.bg_viewport)
-                .inner_margin(egui::Margin::symmetric(8, 5)),
+                .inner_margin(egui::Margin::symmetric(8, 4)),
         )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -37,7 +47,7 @@ pub(super) fn draw_ribbon_bar(
                         .fill(ag_fill)
                         .stroke(Stroke::new(1.5_f32, tokens.accent))
                         .corner_radius(egui::CornerRadius::same(8))
-                        .min_size(egui::vec2(78.0, 56.0));
+                        .min_size(ag_min);
                 if ui
                     .add(ag_btn)
                     .on_hover_text("Asistente Agentic transversal (independiente de workspaces)")
@@ -55,7 +65,7 @@ pub(super) fn draw_ribbon_bar(
                     .show(ui, |ui| {
                         egui::ScrollArea::horizontal()
                             .auto_shrink([false, true])
-                            .max_height(84.0)
+                            .max_height(scroll_max_h)
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| match state.workspace {
                                     WorkspaceKind::Sketch => {

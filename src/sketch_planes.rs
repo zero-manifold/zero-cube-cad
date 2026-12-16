@@ -8,6 +8,7 @@ use crate::theme::ThemeTokens;
 
 pub fn draw_reference_planes_3d(
     ctx: &egui::Context,
+    painter: &egui::Painter,
     rect: Rect,
     camera: &OrbitCamera,
     awaiting_plane: bool,
@@ -15,13 +16,10 @@ pub fn draw_reference_planes_3d(
     tokens: ThemeTokens,
 ) -> Option<SketchPlane> {
     let mut picked = None;
-    let painter = ctx
-        .layer_painter(egui::LayerId::new(
-            egui::Order::Middle,
-            egui::Id::new("ref_planes_3d"),
-        ))
-        .with_clip_rect(rect);
-    let s = 18.0_f32;
+    let s = 10.0_f32;
+    let xy_col = tokens.accent_bright;
+    let xz_col = tokens.accent;
+    let yz_col = tokens.text_dim;
     let specs = [
         (
             SketchPlane::Xy,
@@ -32,7 +30,7 @@ pub fn draw_reference_planes_3d(
                 glam::Vec3::new(s, s, 0.0),
                 glam::Vec3::new(-s, s, 0.0),
             ],
-            Color32::from_rgb(56, 189, 248),
+            xy_col,
         ),
         (
             SketchPlane::Xz,
@@ -43,7 +41,7 @@ pub fn draw_reference_planes_3d(
                 glam::Vec3::new(s, 0.0, s),
                 glam::Vec3::new(-s, 0.0, s),
             ],
-            Color32::from_rgb(251, 146, 60),
+            xz_col,
         ),
         (
             SketchPlane::Yz,
@@ -54,7 +52,7 @@ pub fn draw_reference_planes_3d(
                 glam::Vec3::new(0.0, s, s),
                 glam::Vec3::new(0.0, -s, s),
             ],
-            Color32::from_rgb(129, 140, 248),
+            yz_col,
         ),
     ];
 
