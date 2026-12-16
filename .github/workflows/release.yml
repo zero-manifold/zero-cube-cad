@@ -30,7 +30,7 @@ jobs:
             cp bin/zc-server dist/
           fi
           tar -czf "ZeroCubeCAD-${{ github.ref_name }}-linux-x86_64.tar.gz" -C dist .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-cad-linux
           path: ZeroCubeCAD-*-linux-x86_64.tar.gz
@@ -59,7 +59,7 @@ jobs:
           cargo build --manifest-path _core_tmp/Cargo.toml --release -p zc-server
           Copy-Item _core_tmp/target/release/zc-server.exe dist/
           Compress-Archive -Path dist/* -DestinationPath "ZeroCubeCAD-$env:GITHUB_REF_NAME-windows-x86_64.zip" -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-cad-windows
           path: ZeroCubeCAD-*-windows-x86_64.zip
