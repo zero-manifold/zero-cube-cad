@@ -28,7 +28,7 @@ pub(super) fn draw_model3d_ribbon(
             super::ribbon_presets::draw_os3d_model3d_ribbon(ui, state, tokens, actions)
         }
         LayoutPreset::Sw3d => {
-            super::ribbon_presets::draw_sw3d_model3d_ribbon(ui, state, tokens, actions)
+            super::ribbon_sw3d::draw_sw3d_model3d_ribbon(ui, state, tokens, actions)
         }
         _ => draw_classic_model3d_ribbon(ui, state, tokens, actions),
     }

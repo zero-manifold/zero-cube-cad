@@ -10,6 +10,8 @@ mod ribbon_export;
 mod ribbon_model3d;
 mod ribbon_presets;
 mod ribbon_sketch;
+mod ribbon_sw3d;
+mod ribbon_widgets;
 mod top_chrome;
 
 #[cfg(test)]
