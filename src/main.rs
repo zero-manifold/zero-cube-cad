@@ -19,6 +19,7 @@ mod feature_panel;
 mod headless;
 mod icon_styles;
 mod icons;
+mod icons_cad;
 mod ipc_dispatch;
 mod navigation;
 mod picking;
@@ -47,7 +48,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ZeroCubeCAD")
-            .with_inner_size([1360.0, 820.0]),
+            .with_inner_size([1360.0, 820.0])
+            .with_maximized(true),
         depth_buffer: 32,
         ..Default::default()
     };

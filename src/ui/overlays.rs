@@ -130,6 +130,41 @@ pub fn draw_t_toolbar(
         return;
     }
 
+    // F3D: sleek centered floating navigation/display pill at bottom of viewport
+    if state.layout_preset == LayoutPreset::F3d {
+        egui::Area::new(egui::Id::new("f3d_bottom_nav_bar"))
+            .fixed_pos(Pos2::new(
+                (rect.center().x - 138.0).max(rect.left() + 12.0),
+                rect.bottom() - 40.0,
+            ))
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(tokens.bg_panel.gamma_multiply(0.92))
+                    .stroke(Stroke::new(1.0_f32, tokens.border))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(8, 4))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let _ = ui.small_button("Orbit").on_hover_text("Orbit (MMB)");
+                            let _ = ui.small_button("Look").on_hover_text("Look At");
+                            let _ = ui.small_button("Pan").on_hover_text("Pan (Shift+MMB)");
+                            let _ = ui.small_button("Zoom").on_hover_text("Zoom (Wheel)");
+                            let _ = ui.small_button("Fit").on_hover_text("Zoom Fit (ISO)");
+                            ui.separator();
+                            let _ = ui.small_button("Grid").on_hover_text("Grid & Snaps");
+                            if ui
+                                .selectable_label(state.show_properties, "Props")
+                                .on_hover_text("Toggle Properties (N)")
+                                .clicked()
+                            {
+                                state.show_properties = !state.show_properties;
+                            }
+                        });
+                    });
+            });
+        return;
+    }
+
     egui::Area::new(egui::Id::new("viewport_t_toolbar"))
         .fixed_pos(Pos2::new(rect.left() + 10.0, rect.top() + 12.0))
         .show(ctx, |ui| {

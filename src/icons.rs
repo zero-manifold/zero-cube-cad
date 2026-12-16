@@ -5,6 +5,7 @@ use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke, Vec2};
 pub use crate::icon_styles::IconStyle;
 pub use crate::viewcube::draw_viewcube;
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolIconKind {
     Sketch2D,
@@ -21,6 +22,27 @@ pub enum ToolIconKind {
     Pattern,
     Plane,
     SliceAm,
+    BoxPrim,
+    CylinderPrim,
+    SpherePrim,
+    ConePrim,
+    TorusPrim,
+    Axis,
+    Point,
+    Ucs,
+    Measure,
+    DraftAnalysis,
+    Hlr2d,
+    DfmCheck,
+    FieldLattice,
+    ExportStep,
+    ImportStep,
+    ExportStl,
+    Export3mf,
+    ExportDxf,
+    BSplinePatch,
+    SsiCheck,
+    GCode,
 }
 
 /// Draws a crisp two-tone isometric vector CAD icon inside `rect`.
@@ -29,7 +51,7 @@ pub fn draw_tool_icon(painter: &egui::Painter, rect: Rect, kind: ToolIconKind, a
 }
 
 /// Draws a filled, shaded 3D isometric prism centered around `c`.
-fn draw_iso_prism(
+pub(crate) fn draw_iso_prism(
     painter: &egui::Painter,
     c: Pos2,
     size: [f32; 3],
@@ -459,6 +481,9 @@ pub fn draw_tool_icon_styled(
                     egui::StrokeKind::Inside,
                 );
             }
+        }
+        other => {
+            crate::icons_cad::draw_extra_icon(painter, rect, other, base, dim, accent, outline, sw);
         }
     }
 }
