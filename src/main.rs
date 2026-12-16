@@ -7,8 +7,6 @@ mod app_update;
 mod app_viewport;
 mod assembly;
 mod backend;
-mod camera;
-mod commands;
 mod document;
 mod drawing;
 mod feature_ghost;
@@ -17,25 +15,16 @@ mod feature_op;
 mod feature_panel;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
-mod icon_styles;
-mod icons;
-mod icons_cad;
 mod ipc_dispatch;
-mod navigation;
 mod picking;
-mod preferences;
-mod presets;
 mod protocol;
-mod sketch_canvas;
-mod sketch_ops_ui;
-mod sketch_planes;
-mod sketch_ui;
-mod theme;
-mod timeline;
-mod ui;
-mod viewcube;
 mod viewport;
 mod viewport_callback;
+
+pub use zero_cube_cad::{
+    camera, commands, icon_styles, icons, icons_cad, navigation, preferences, presets,
+    sketch_canvas, sketch_ops_ui, sketch_planes, sketch_ui, theme, timeline, ui, viewcube,
+};
 
 use crate::app::ZeroCubeApp;
 use eframe::egui;

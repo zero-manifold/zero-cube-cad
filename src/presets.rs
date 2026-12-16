@@ -76,6 +76,40 @@ impl LayoutPreset {
     pub fn uses_unified_solid_ops(self) -> bool {
         matches!(self, Self::F3d | Self::Os3d)
     }
+
+    /// Structural layout bounds enforced by UI and headless layout tests.
+    #[allow(dead_code)]
+    pub const fn layout_spec(self) -> LayoutSpec {
+        match self {
+            Self::Os3d => LayoutSpec {
+                has_top_ribbon: true,
+                ribbon_max_h: 56.0,
+                dock_max_w: 300.0,
+                dock_on_right: false,
+            },
+            Self::B3d => LayoutSpec {
+                has_top_ribbon: false,
+                ribbon_max_h: 0.0,
+                dock_max_w: 345.0,
+                dock_on_right: true,
+            },
+            Self::In3D | Self::Sw3d | Self::F3d | Self::Nx3d => LayoutSpec {
+                has_top_ribbon: true,
+                ribbon_max_h: 112.0,
+                dock_max_w: 300.0,
+                dock_on_right: false,
+            },
+        }
+    }
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy)]
+pub struct LayoutSpec {
+    pub has_top_ribbon: bool,
+    pub ribbon_max_h: f32,
+    pub dock_max_w: f32,
+    pub dock_on_right: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

@@ -12,6 +12,9 @@ mod ribbon_presets;
 mod ribbon_sketch;
 mod top_chrome;
 
+#[cfg(test)]
+mod layout_tests;
+
 pub use agentic_dock::draw_agentic_dock;
 pub use browser::draw_model_browser;
 pub use overlays::{

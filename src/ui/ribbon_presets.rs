@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32, Rect, Stroke};
 use crate::icons::{draw_tool_icon_styled, IconStyle, ToolIconKind};
 use crate::theme::ThemeTokens;
 
-use super::ribbon::{icon_ribbon_btn_styled, ribbon_group};
+use super::ribbon::icon_ribbon_btn_styled;
 use super::ribbon_model3d::select_primitive;
 use super::{PrimitiveKind, UiActions, UiState, WorkspaceKind};
 
@@ -299,263 +299,257 @@ pub(super) fn draw_os3d_model3d_ribbon(
     });
 }
 
-/// SW3D: CommandManager with large primary buttons + 3-row stacked icon+label commands and separated Cut ops.
+/// SW3D: CommandManager with large primary buttons + 3-row stacked icon+label commands and no bottom group titles.
 pub(super) fn draw_sw3d_model3d_ribbon(
     ui: &mut egui::Ui,
     state: &mut UiState,
     tokens: ThemeTokens,
     actions: &mut UiActions,
 ) {
-    ribbon_group(ui, "Croquis", tokens, |ui| {
-        if icon_ribbon_btn_styled(
+    if icon_ribbon_btn_styled(
+        ui,
+        "Croquis",
+        ToolIconKind::Sketch2D,
+        state.workspace == WorkspaceKind::Sketch,
+        tokens,
+        state.icon_style,
+    ) {
+        state.workspace = WorkspaceKind::Sketch;
+    }
+    ui.separator();
+    if icon_ribbon_btn_styled(
+        ui,
+        "Extruir",
+        ToolIconKind::Extrude,
+        state.feature_op_open,
+        tokens,
+        state.icon_style,
+    ) {
+        actions.open_extrude = true;
+    }
+    if icon_ribbon_btn_styled(
+        ui,
+        "Revolución",
+        ToolIconKind::Revolve,
+        state.feature_op_open,
+        tokens,
+        state.icon_style,
+    ) {
+        actions.open_revolve = true;
+    }
+    ui.vertical(|ui| {
+        let _ = mini_cmd_row(
             ui,
-            "Croquis",
-            ToolIconKind::Sketch2D,
-            state.workspace == WorkspaceKind::Sketch,
+            "Barrido",
+            ToolIconKind::Sweep,
+            false,
+            tokens,
+            state.icon_style,
+        );
+        let _ = mini_cmd_row(
+            ui,
+            "Recubrir",
+            ToolIconKind::Loft,
+            false,
+            tokens,
+            state.icon_style,
+        );
+        if mini_cmd_row(
+            ui,
+            "Caja",
+            ToolIconKind::BoxPrim,
+            state.primitive == PrimitiveKind::Box && state.active_entity_id.is_some(),
             tokens,
             state.icon_style,
         ) {
-            state.workspace = WorkspaceKind::Sketch;
+            select_primitive(state, actions, PrimitiveKind::Box);
         }
     });
-
-    ribbon_group(ui, "Operaciones", tokens, |ui| {
-        if icon_ribbon_btn_styled(
+    ui.separator();
+    if icon_ribbon_btn_styled(
+        ui,
+        "Extruir corte",
+        ToolIconKind::ExtrudeCut,
+        false,
+        tokens,
+        state.icon_style,
+    ) {
+        actions.open_extrude_cut = true;
+    }
+    ui.vertical(|ui| {
+        if mini_cmd_row(
             ui,
-            "Extruir",
-            ToolIconKind::Extrude,
-            state.feature_op_open,
-            tokens,
-            state.icon_style,
-        ) {
-            actions.open_extrude = true;
-        }
-        if icon_ribbon_btn_styled(
-            ui,
-            "Revolución",
-            ToolIconKind::Revolve,
-            state.feature_op_open,
-            tokens,
-            state.icon_style,
-        ) {
-            actions.open_revolve = true;
-        }
-        ui.vertical(|ui| {
-            let _ = mini_cmd_row(
-                ui,
-                "Barrido",
-                ToolIconKind::Sweep,
-                false,
-                tokens,
-                state.icon_style,
-            );
-            let _ = mini_cmd_row(
-                ui,
-                "Recubrir",
-                ToolIconKind::Loft,
-                false,
-                tokens,
-                state.icon_style,
-            );
-            if mini_cmd_row(
-                ui,
-                "Caja",
-                ToolIconKind::BoxPrim,
-                state.primitive == PrimitiveKind::Box && state.active_entity_id.is_some(),
-                tokens,
-                state.icon_style,
-            ) {
-                select_primitive(state, actions, PrimitiveKind::Box);
-            }
-        });
-        ui.separator();
-        if icon_ribbon_btn_styled(
-            ui,
-            "Extruir corte",
-            ToolIconKind::ExtrudeCut,
+            "Taladro",
+            ToolIconKind::Hole,
             false,
             tokens,
             state.icon_style,
         ) {
-            actions.open_extrude_cut = true;
+            actions.drill_hole = true;
         }
-        ui.vertical(|ui| {
-            if mini_cmd_row(
-                ui,
-                "Taladro",
-                ToolIconKind::Hole,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.drill_hole = true;
-            }
-            if mini_cmd_row(
-                ui,
-                "Corte rev.",
-                ToolIconKind::RevolveCut,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.open_revolve_cut = true;
-            }
-            if mini_cmd_row(
-                ui,
-                "Cilindro",
-                ToolIconKind::CylinderPrim,
-                state.primitive == PrimitiveKind::Cylinder && state.active_entity_id.is_some(),
-                tokens,
-                state.icon_style,
-            ) {
-                select_primitive(state, actions, PrimitiveKind::Cylinder);
-            }
-        });
-    });
-
-    ribbon_group(ui, "Modificar & Ref.", tokens, |ui| {
-        if icon_ribbon_btn_styled(
+        if mini_cmd_row(
             ui,
-            "Redondeo",
-            ToolIconKind::Fillet,
+            "Corte rev.",
+            ToolIconKind::RevolveCut,
             false,
             tokens,
             state.icon_style,
         ) {
-            actions.apply_fillet = true;
+            actions.open_revolve_cut = true;
         }
-        ui.vertical(|ui| {
-            if mini_cmd_row(
-                ui,
-                "Chaflán",
-                ToolIconKind::Chamfer,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.apply_chamfer = true;
-            }
-            if mini_cmd_row(
-                ui,
-                "Vaciado",
-                ToolIconKind::Shell,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.apply_shell = true;
-            }
-            if mini_cmd_row(
-                ui,
-                "Matriz",
-                ToolIconKind::Pattern,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.apply_pattern = true;
-            }
-        });
-        ui.vertical(|ui| {
-            let _ = mini_cmd_row(
-                ui,
-                "Plano",
-                ToolIconKind::Plane,
-                false,
-                tokens,
-                state.icon_style,
-            );
-            let _ = mini_cmd_row(
-                ui,
-                "Eje",
-                ToolIconKind::Axis,
-                false,
-                tokens,
-                state.icon_style,
-            );
-            let _ = mini_cmd_row(
-                ui,
-                "Punto",
-                ToolIconKind::Point,
-                false,
-                tokens,
-                state.icon_style,
-            );
-        });
+        if mini_cmd_row(
+            ui,
+            "Cilindro",
+            ToolIconKind::CylinderPrim,
+            state.primitive == PrimitiveKind::Cylinder && state.active_entity_id.is_some(),
+            tokens,
+            state.icon_style,
+        ) {
+            select_primitive(state, actions, PrimitiveKind::Cylinder);
+        }
     });
+    ui.separator();
 
-    ribbon_group(ui, "Calcular & Exportar", tokens, |ui| {
-        ui.vertical(|ui| {
-            if mini_cmd_row(
-                ui,
-                "Medir",
-                ToolIconKind::Measure,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.measure_solid = true;
+    if icon_ribbon_btn_styled(
+        ui,
+        "Redondeo",
+        ToolIconKind::Fillet,
+        false,
+        tokens,
+        state.icon_style,
+    ) {
+        actions.apply_fillet = true;
+    }
+    ui.vertical(|ui| {
+        if mini_cmd_row(
+            ui,
+            "Chaflán",
+            ToolIconKind::Chamfer,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.apply_chamfer = true;
+        }
+        if mini_cmd_row(
+            ui,
+            "Vaciado",
+            ToolIconKind::Shell,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.apply_shell = true;
+        }
+        if mini_cmd_row(
+            ui,
+            "Matriz",
+            ToolIconKind::Pattern,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.apply_pattern = true;
+        }
+    });
+    ui.vertical(|ui| {
+        let _ = mini_cmd_row(
+            ui,
+            "Plano",
+            ToolIconKind::Plane,
+            false,
+            tokens,
+            state.icon_style,
+        );
+        let _ = mini_cmd_row(
+            ui,
+            "Eje",
+            ToolIconKind::Axis,
+            false,
+            tokens,
+            state.icon_style,
+        );
+        let _ = mini_cmd_row(
+            ui,
+            "Punto",
+            ToolIconKind::Point,
+            false,
+            tokens,
+            state.icon_style,
+        );
+    });
+    ui.separator();
+
+    ui.vertical(|ui| {
+        if mini_cmd_row(
+            ui,
+            "Medir",
+            ToolIconKind::Measure,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.measure_solid = true;
+        }
+        if mini_cmd_row(
+            ui,
+            "HLR 2D",
+            ToolIconKind::Hlr2d,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.project_hlr = true;
+        }
+        if mini_cmd_row(
+            ui,
+            "DFM",
+            ToolIconKind::DfmCheck,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.check_printability = true;
+        }
+    });
+    ui.vertical(|ui| {
+        if mini_cmd_row(
+            ui,
+            "STEP Out",
+            ToolIconKind::ExportStep,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.export_step = true;
+        }
+        if mini_cmd_row(
+            ui,
+            "STL Out",
+            ToolIconKind::ExportStl,
+            false,
+            tokens,
+            state.icon_style,
+        ) {
+            actions.export_stl = true;
+        }
+        ui.menu_button("Más ▾", |ui| {
+            if ui.button("STEP In").clicked() {
+                actions.import_step = true;
+                ui.close_menu();
             }
-            if mini_cmd_row(
-                ui,
-                "HLR 2D",
-                ToolIconKind::Hlr2d,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.project_hlr = true;
+            if ui.button("3MF Out").clicked() {
+                actions.export_3mf = true;
+                ui.close_menu();
             }
-            if mini_cmd_row(
-                ui,
-                "DFM",
-                ToolIconKind::DfmCheck,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.check_printability = true;
+            if ui.button("DXF Out").clicked() {
+                actions.export_dxf = true;
+                ui.close_menu();
             }
-        });
-        ui.vertical(|ui| {
-            if mini_cmd_row(
-                ui,
-                "STEP Out",
-                ToolIconKind::ExportStep,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.export_step = true;
+            if ui.button("Ángulo de salida").clicked() {
+                actions.analyze_draft = true;
+                ui.close_menu();
             }
-            if mini_cmd_row(
-                ui,
-                "STL Out",
-                ToolIconKind::ExportStl,
-                false,
-                tokens,
-                state.icon_style,
-            ) {
-                actions.export_stl = true;
-            }
-            ui.menu_button("Más ▾", |ui| {
-                if ui.button("STEP In").clicked() {
-                    actions.import_step = true;
-                    ui.close_menu();
-                }
-                if ui.button("3MF Out").clicked() {
-                    actions.export_3mf = true;
-                    ui.close_menu();
-                }
-                if ui.button("DXF Out").clicked() {
-                    actions.export_dxf = true;
-                    ui.close_menu();
-                }
-                if ui.button("Ángulo de salida").clicked() {
-                    actions.analyze_draft = true;
-                    ui.close_menu();
-                }
-            });
         });
     });
 }

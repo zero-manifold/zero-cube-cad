@@ -180,28 +180,39 @@ pub fn draw_top_chrome(
                     ui.label("T: Toolbar | N: Properties | Ctrl+,: Preferences");
                 });
 
-                ui.add_space(12.0);
+                ui.add_space(6.0);
 
                 let active_top = TopWorkspace::from_workspace(state.workspace);
+                let max_ws_w = (ui.available_width() - 230.0).max(140.0);
                 egui::Frame::NONE
                     .fill(tokens.bg_panel)
                     .corner_radius(egui::CornerRadius::same(6))
                     .inner_margin(egui::Margin::symmetric(6, 2))
                     .stroke(Stroke::new(1.0_f32, tokens.border))
                     .show(ui, |ui| {
-                        for top in TopWorkspace::ALL {
-                            let selected = active_top == top;
-                            let text = if selected {
-                                RichText::new(top.label())
-                                    .strong()
-                                    .color(tokens.accent_bright)
-                            } else {
-                                RichText::new(top.label()).color(tokens.text_dim)
-                            };
-                            if ui.selectable_label(selected, text).clicked() && !selected {
-                                state.workspace = top.default_workspace();
-                            }
-                        }
+                        ui.set_max_width(max_ws_w);
+                        egui::ScrollArea::horizontal()
+                            .id_salt("top_ws_scroll")
+                            .auto_shrink([true, true])
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    for top in TopWorkspace::ALL {
+                                        let selected = active_top == top;
+                                        let text = if selected {
+                                            RichText::new(top.label())
+                                                .strong()
+                                                .color(tokens.accent_bright)
+                                        } else {
+                                            RichText::new(top.label()).color(tokens.text_dim)
+                                        };
+                                        if ui.selectable_label(selected, text).clicked()
+                                            && !selected
+                                        {
+                                            state.workspace = top.default_workspace();
+                                        }
+                                    }
+                                });
+                            });
                     });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -247,9 +258,9 @@ pub fn draw_top_chrome(
             });
         });
 
-    if state.layout_preset == LayoutPreset::Sw3d {
+    if matches!(state.layout_preset, LayoutPreset::F3d | LayoutPreset::Sw3d) {
+        // F3D & SW3D: sub-tabs live inside the Ribbon card (top in F3D, bottom in SW3D).
         draw_ribbon_bar(ctx, state, sketch, camera, tokens, actions);
-        draw_workspace_tabs(ctx, state, tokens);
     } else if state.layout_preset != LayoutPreset::B3d {
         draw_workspace_tabs(ctx, state, tokens);
         draw_ribbon_bar(ctx, state, sketch, camera, tokens, actions);
@@ -271,7 +282,9 @@ fn draw_workspace_tabs(ctx: &egui::Context, state: &mut UiState, tokens: ThemeTo
         )
         .show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Ámbito:").small().color(tokens.text_dim));
+                if state.layout_preset != LayoutPreset::Sw3d {
+                    ui.label(RichText::new("Ámbito:").small().color(tokens.text_dim));
+                }
                 for &ws in subs {
                     let selected = state.workspace == ws;
                     if ui
